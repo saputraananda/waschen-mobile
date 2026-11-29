@@ -1,5 +1,7 @@
+import { notaSearchPatterns } from '../../utils/notaSearch.js';
 import { mainPool, myWaschenPool } from '../../db/pool.js';
 import { loadItemPhotos } from '../../utils/itemPhotos.js';
+import { parseIdList, loadItemGallery, downloadKeptItemPhotos, syncQcPhotosToPos } from '../../utils/qcItemPhotoSync.js';
 import { fetchSmartlinkWorkLog, groupSmartlinkWork, isSmartlinkTransaction, smartlinkEmployeeIds } from '../../utils/smartlinkWorkLog.js';
 import {
   getProduksiPhotoPublicPath,
@@ -326,13 +328,14 @@ export const getList = async (req, res) => {
     let total = 0;
 
     if (search) {
-      const like = `%${search}%`;
+      // Angka saja = nomor nota / barcode dicocokkan dari digit terakhir (utils/notaSearch.js)
+      const sp = notaSearchPatterns(search);
       whereClause = `${EFF_OUTLET_MATCH_SQL} AND (
         t.order_no = ? OR t.barcode = ? OR CAST(t.id AS CHAR) = ?
         OR t.order_no LIKE ? OR t.barcode LIKE ?
         OR c.name LIKE ? OR c.phone LIKE ?
       )`;
-      params = [outletId, search, search, search, like, like, like, like];
+      params = [outletId, search, search, search, sp.nota, sp.nota, sp.text, sp.phone];
       orderClause = `ORDER BY
         CASE
           WHEN t.order_no = ? OR t.barcode = ? OR CAST(t.id AS CHAR) = ? THEN 0
@@ -593,8 +596,20 @@ export const getTransactionDetail = async (req, res) => {
  *         packings?(JSON [{packing_no, qty_pcs}])
  */
 export const submitQC = async (req, res) => {
-  const incomingPhotos = req.files || [];
+  // QC Frontliner dari app Mobile berbagi galeri dengan Foto Item nota (QC dari POS ditangani POS)
+  const shareItemPhotos = req.body?.stage === 'frontliner' && !req.qcFromPos && Number(req.body?.transaction_detail_id) > 0;
+  const newPhotos = req.files || [];
+  const keepItemPhotoIds = shareItemPhotos ? parseIdList(req.body?.item_photo_ids) : [];
+  const removedItemPhotoIds = shareItemPhotos
+    ? parseIdList(req.body?.removed_item_photo_ids).filter((id) => !keepItemPhotoIds.includes(id))
+    : [];
+  const keptItemPhotos = keepItemPhotoIds.length
+    ? await downloadKeptItemPhotos(Number(req.body.transaction_detail_id), keepItemPhotoIds).catch(() => [])
+    : [];
+  const incomingPhotos = [...keptItemPhotos, ...newPhotos];
   const savedPhotoPaths = [];
+  // Path foto QC yang tersimpan (urutan = incomingPhotos) -> foto baru ditautkan ke Foto Item
+  let qcPhotoPaths = [];
   const cleanupFiles = async () => {
     await Promise.all(savedPhotoPaths.map((p) => deleteProduksiPhotoFile(p.filePath)));
   };
@@ -1125,6 +1140,7 @@ export const submitQC = async (req, res) => {
         'INSERT INTO tr_item_progress_photo (progress_id, photo_path, photo_type) VALUES ?',
         [photoValues]
       );
+      qcPhotoPaths = photoValues.map((v) => v[1]);
     }
 
     await conn.commit();
@@ -1170,6 +1186,17 @@ export const submitQC = async (req, res) => {
       });
     }
 
+    // QC tersimpan -> perbarui galeri Foto Item di POS (gagal di sini tidak membatalkan QC)
+    const itemPhotos = shareItemPhotos
+      ? await syncQcPhotosToPos({
+        detailId: detail.id,
+        // Foto Item yang dipertahankan disimpan lebih dulu; sisanya = foto baru QC ini
+        photoPaths: qcPhotoPaths.slice(keptItemPhotos.length),
+        removedIds: removedItemPhotoIds,
+        employeeId
+      })
+      : null;
+
     const successMessage =
       stage === 'handover' && qc_decision === 'lanjut'
         ? 'Serah terima tersimpan, item selesai diantar'
@@ -1182,7 +1209,8 @@ export const submitQC = async (req, res) => {
     return res.status(201).json({
       success: true,
       message: successMessage,
-      data: { progress_id: progressId, item: verify[0] }
+      data: { progress_id: progressId, item: verify[0] },
+      ...(itemPhotos ? { itemPhotos } : {})
     });
   } catch (error) {
     if (conn) { try { await conn.rollback(); } catch (_) { /* ignore */ } }
@@ -1389,6 +1417,18 @@ export const getItemKgMaster = async (req, res) => {
  * GET /api/progress/item/:detailId/bag-history
  * Riwayat rincian plastik kiloan per tahap (frontliner, washing, …).
  */
+/** GET /api/progress/item/:detailId/item-photos — Foto Item nota untuk mengisi form QC Frontliner */
+export const getItemPhotosForQc = async (req, res) => {
+  try {
+    const detailId = Number(req.params.detailId);
+    if (!detailId) return res.status(422).json({ success: false, message: 'Item tidak valid' });
+    return res.json({ success: true, data: await loadItemGallery(detailId) });
+  } catch (error) {
+    console.error('getItemPhotosForQc:', error);
+    return res.status(500).json({ success: false, message: 'Gagal memuat Foto Item' });
+  }
+};
+
 export const getItemBagHistory = async (req, res) => {
   try {
     const detailId = Number(req.params.detailId);

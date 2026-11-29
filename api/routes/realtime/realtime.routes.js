@@ -250,6 +250,8 @@ router.post('/progress-qc', (req, res) => {
   uploadQcPhotos(req, res, async () => {
     if (res.headersSent) return;
     if (!(await bindPosEmployee(req, res))) return;
+    // Galeri Foto Item untuk QC dari POS sudah diurus POS (jangan disinkron dua kali)
+    req.qcFromPos = true;
     return requireCleanlinessForProgress(req, res, () => submitQC(req, res));
   });
 });

@@ -1,3 +1,4 @@
+import { notaSearchPatterns } from '../../utils/notaSearch.js';
 import { myWaschenPool } from '../../db/pool.js';
 
 const FULFILLMENT_DELIVERY = 'Delivery_Kurir';
@@ -158,7 +159,8 @@ export const searchDelivery = async (req, res) => {
       return res.status(422).json({ success: false, message: 'Kata kunci pencarian wajib diisi' });
     }
 
-    const like = `%${search}%`;
+    // Angka saja = nomor nota / barcode dicocokkan dari digit terakhir (utils/notaSearch.js)
+    const sp = notaSearchPatterns(search);
     const [txns] = await myWaschenPool.query(
       `SELECT DISTINCT
               t.id, t.order_no, t.barcode, t.customer_id, t.order_category,
@@ -190,7 +192,7 @@ export const searchDelivery = async (req, res) => {
        LIMIT 50`,
       [
         outletId,
-        search, search, search, like, like, like, like,
+        search, search, search, sp.nota, sp.nota, sp.text, sp.phone,
         search, search, search
       ]
     );
