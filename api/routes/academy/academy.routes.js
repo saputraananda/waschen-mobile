@@ -10,6 +10,7 @@ import {
   submitFeedback,
   listMySkills,
 } from '../../controllers/academy/academy.controller.js';
+import { getMyRapor } from '../../controllers/academy/rapor.controller.js';
 import {
   listMentoring,
   listMentoringParticipants,
@@ -45,6 +46,7 @@ router.post('/trainings/:id/test/:phase', submitTest);
 router.get('/trainings/:id/feedback', getFeedbackForm);
 router.post('/trainings/:id/feedback', submitFeedback);
 router.get('/skills', listMySkills);
+router.get('/rapor', getMyRapor);
 router.get('/penilaian/mentor', listMentoring);
 router.get('/penilaian/mentor/batch/:batchId', listMentoringParticipants);
 router.get('/penilaian/mentor/:participantId', getMentoringForm);

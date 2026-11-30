@@ -78,7 +78,7 @@ define(['./workbox-7e5eb42b'], (function (workbox) { 'use strict';
    */
   workbox.precacheAndRoute([{
     "url": "index.html",
-    "revision": "c2a13e802baf0218c63dd700e6df1920"
+    "revision": "39b13661794bb2c656dd5ff0a3d44e0c"
   }, {
     "url": "assets/wib-CeU2UH6I.js",
     "revision": null
@@ -89,88 +89,106 @@ define(['./workbox-7e5eb42b'], (function (workbox) { 'use strict';
     "url": "assets/vendor-BUOIucNs.js",
     "revision": null
   }, {
-    "url": "assets/TrainingDetail-KoHlXQ3n.js",
+    "url": "assets/TrainingDetail-Dmaha9Ea.js",
     "revision": null
   }, {
-    "url": "assets/TestPage-DT13ICKZ.js",
+    "url": "assets/TestPage-BZeYEqTI.js",
+    "revision": null
+  }, {
+    "url": "assets/ScoreButtons-IkCBMwjO.js",
     "revision": null
   }, {
     "url": "assets/scanner-ca9zSWah.js",
     "revision": null
   }, {
-    "url": "assets/Sales-D56gYumV.js",
+    "url": "assets/Sales-BPzhpue3.js",
     "revision": null
   }, {
     "url": "assets/react-vendor-CqaKXY98.js",
     "revision": null
   }, {
-    "url": "assets/PeriodPicker-CrG9GMH7.js",
+    "url": "assets/Progress-CZmaWe4M.js",
     "revision": null
   }, {
-    "url": "assets/index-XCy85hQN.js",
+    "url": "assets/PeriodPicker-BOEKjozK.js",
     "revision": null
   }, {
-    "url": "assets/index-vTKs3vyJ.js",
+    "url": "assets/OjtObserve-DRoGBkLb.js",
     "revision": null
   }, {
-    "url": "assets/index-GspQiE-I.js",
+    "url": "assets/MentorScore-Bvmjp413.js",
     "revision": null
   }, {
-    "url": "assets/index-DYpb7pXK.js",
+    "url": "assets/MentorBatch-DS6UciHg.js",
     "revision": null
   }, {
-    "url": "assets/index-DXS7bIqK.js",
+    "url": "assets/index-yYOCMbQp.js",
     "revision": null
   }, {
-    "url": "assets/index-DnMGGbRN.js",
+    "url": "assets/index-ye-6YGS_.js",
     "revision": null
   }, {
-    "url": "assets/index-Dg_vtSkU.js",
+    "url": "assets/index-OvjFqlyB.js",
     "revision": null
   }, {
-    "url": "assets/index-DEPGbF_h.js",
+    "url": "assets/index-NJ5LMueS.js",
     "revision": null
   }, {
-    "url": "assets/index-DAunQc2z.js",
+    "url": "assets/index-Dpl5jOf7.js",
     "revision": null
   }, {
-    "url": "assets/index-CPzfYuP7.js",
+    "url": "assets/index-dOYu_yVs.css",
     "revision": null
   }, {
-    "url": "assets/index-BzxC9uhi.js",
+    "url": "assets/index-DoTaM5fO.js",
     "revision": null
   }, {
-    "url": "assets/index-BTkeVjs4.js",
+    "url": "assets/index-Dkk58AM7.js",
     "revision": null
   }, {
-    "url": "assets/index-BB1M3fAr.css",
+    "url": "assets/index-Dhiyl-aD.js",
     "revision": null
   }, {
-    "url": "assets/index--yQX_9rO.js",
+    "url": "assets/index-Cqj8mvk9.js",
     "revision": null
   }, {
-    "url": "assets/icons-DAdzS6ox.js",
+    "url": "assets/index-CepUzUsr.js",
     "revision": null
   }, {
-    "url": "assets/FeedbackPage-ByRWjR4r.js",
+    "url": "assets/index-C2WtOCl7.js",
     "revision": null
   }, {
-    "url": "assets/Employee-DluQHTMk.js",
+    "url": "assets/index-Bn3PBlyd.js",
     "revision": null
   }, {
-    "url": "assets/EditProfile-DIsXtK2x.js",
+    "url": "assets/index-BefZ0bkj.js",
     "revision": null
   }, {
-    "url": "assets/CameraCaptureModal-DlMgQBSL.js",
+    "url": "assets/index-B63LqNgm.js",
     "revision": null
   }, {
-    "url": "assets/BarcodeScannerModal-C7g5jnkR.js",
+    "url": "assets/icons-M8s84Ubu.js",
     "revision": null
   }, {
-    "url": "assets/AnswerReview-BwyQtMir.js",
+    "url": "assets/FeedbackPage-CcYsvDtD.js",
     "revision": null
   }, {
-    "url": "assets/academyShared-nK8IVq_h.js",
+    "url": "assets/Employee-CfvqS-NH.js",
+    "revision": null
+  }, {
+    "url": "assets/EditProfile-BsO9UXm8.js",
+    "revision": null
+  }, {
+    "url": "assets/CameraCaptureModal-zoWVbLvl.js",
+    "revision": null
+  }, {
+    "url": "assets/BarcodeScannerModal-ClsyWCH9.js",
+    "revision": null
+  }, {
+    "url": "assets/AnswerReview-DyuQnbsj.js",
+    "revision": null
+  }, {
+    "url": "assets/academyShared-CNGJeZpQ.js",
     "revision": null
   }, {
     "url": "apple-touch-icon.png",

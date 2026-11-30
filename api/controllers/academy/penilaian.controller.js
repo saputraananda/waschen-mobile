@@ -293,11 +293,13 @@ function buildCriteria(ojt, subskills, scoreRows, photosByKey, today, toUrl) {
 /** OJT yang dipantau karyawan ini. `lock` mengunci baris OJT sampai transaksi selesai. */
 async function findObservedOjt(runQuery, ojtId, employeeId, lock = false) {
   const [[ojt]] = await runQuery(
-    `SELECT o.id, o.employee_id, o.start_date, o.days, t.name AS training_name
+    `SELECT o.id, o.employee_id, o.start_date, o.days, COALESCE(t.name, c.name, 'OJT') AS training_name
      FROM tr_ojt o
-     JOIN tr_participant p ON p.id = o.participant_id
-     JOIN tr_training_batch b ON b.id = p.batch_id
-     JOIN mst_training t ON t.id = b.training_id
+     LEFT JOIN tr_participant p ON p.id = o.participant_id
+     LEFT JOIN tr_training_batch b ON b.id = p.batch_id
+     LEFT JOIN mst_training t ON t.id = b.training_id
+     LEFT JOIN tr_ojt_batch obt ON obt.id = o.ojt_batch_id
+     LEFT JOIN mst_ojt_criterion c ON c.id = obt.criterion_id
      WHERE o.id = ? AND EXISTS (SELECT 1 FROM tr_ojt_observer ob WHERE ob.ojt_id = o.id AND ob.employee_id = ?)
      ${lock ? 'FOR UPDATE' : ''}`,
     [ojtId, employeeId]
@@ -323,11 +325,13 @@ async function hasCriterion(runQuery, ojtId, criterionId) {
 export const listObserving = async (req, res) => {
   try {
     const [ojts] = await pool(
-      `SELECT o.id, o.employee_id, o.start_date, o.days, t.name AS training_name
+      `SELECT o.id, o.employee_id, o.start_date, o.days, COALESCE(t.name, c.name, 'OJT') AS training_name
        FROM tr_ojt o
-       JOIN tr_participant p ON p.id = o.participant_id
-       JOIN tr_training_batch b ON b.id = p.batch_id
-       JOIN mst_training t ON t.id = b.training_id
+       LEFT JOIN tr_participant p ON p.id = o.participant_id
+       LEFT JOIN tr_training_batch b ON b.id = p.batch_id
+       LEFT JOIN mst_training t ON t.id = b.training_id
+       LEFT JOIN tr_ojt_batch obt ON obt.id = o.ojt_batch_id
+       LEFT JOIN mst_ojt_criterion c ON c.id = obt.criterion_id
        WHERE EXISTS (SELECT 1 FROM tr_ojt_observer ob WHERE ob.ojt_id = o.id AND ob.employee_id = ?)
        ORDER BY o.start_date DESC, o.id DESC`,
       [req.user.employee_id]
@@ -544,11 +548,13 @@ export const deleteObservingPhoto = async (req, res) => {
 export const getMyOjt = async (req, res) => {
   try {
     const [ojts] = await pool(
-      `SELECT o.id, o.start_date, o.days, t.name AS training_name
+      `SELECT o.id, o.start_date, o.days, COALESCE(t.name, c.name, 'OJT') AS training_name
        FROM tr_ojt o
-       JOIN tr_participant p ON p.id = o.participant_id
-       JOIN tr_training_batch b ON b.id = p.batch_id
-       JOIN mst_training t ON t.id = b.training_id
+       LEFT JOIN tr_participant p ON p.id = o.participant_id
+       LEFT JOIN tr_training_batch b ON b.id = p.batch_id
+       LEFT JOIN mst_training t ON t.id = b.training_id
+       LEFT JOIN tr_ojt_batch obt ON obt.id = o.ojt_batch_id
+       LEFT JOIN mst_ojt_criterion c ON c.id = obt.criterion_id
        WHERE o.employee_id = ?
        ORDER BY o.start_date DESC, o.id DESC`,
       [req.user.employee_id]

@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { ChevronRight } from 'lucide-react';
 import { setPageTitle } from '../../utils/pageTitle.js';
 import AcademyShell, { Card, Message } from './components/AcademyShell.jsx';
-import SkillReport from './components/SkillReport.jsx';
+import RaporSaya from './components/RaporSaya.jsx';
 import { RESULT_META, api, errorMessage, fmt, nextStep } from './academyShared.js';
 
 export default function Academy() {
@@ -31,13 +31,13 @@ export default function Academy() {
 
   return (
     <AcademyShell
-      title={tab === 'training' ? 'Training Saya' : 'Rapor Skill Matrix'}
-      subtitle={tab === 'training' ? 'Test, feedback, rapor, dan materi training' : 'Terpisah dari rapor training'}
+      title={tab === 'training' ? 'Training Saya' : 'Rapor Saya'}
+      subtitle={tab === 'training' ? 'Test, feedback, rapor, dan materi training' : 'Training, OJT, skill, dan sikap'}
     >
       <div className="bg-white rounded-[20px] shadow-[0_8px_32px_rgba(0,0,0,0.06)] border border-slate-100 p-1.5 grid grid-cols-2 gap-1.5" role="tablist">
         {[
           ['training', 'Training'],
-          ['skill', 'Skill Matrix'],
+          ['rapor', 'Rapor'],
         ].map(([value, label]) => (
           <button
             key={value}
@@ -52,7 +52,7 @@ export default function Academy() {
         ))}
       </div>
 
-      {tab === 'skill' && <SkillReport />}
+      {tab === 'rapor' && <RaporSaya />}
 
       {tab === 'training' && loading && <Message>Memuat training...</Message>}
       {tab === 'training' && error && <Message tone="error">{error}</Message>}

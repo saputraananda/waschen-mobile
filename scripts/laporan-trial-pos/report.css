@@ -1,0 +1,57 @@
+:root{--navy:#12324a;--teal:#0f8b8d;--ink:#1c2b36;--mut:#5d6d7a;--line:#d8e0e6;--bg:#f3f6f8;--red:#b42318;--amb:#b54708;--grn:#067647;--blu:#175cd3}
+@page{size:A4 landscape;margin:16mm 12mm 14mm 12mm;
+  @top-left{content:"LAPORAN TRIAL POS MY WASCHEN";font:700 7.5pt Segoe UI,Arial,sans-serif;color:#12324a;letter-spacing:.06em}
+  @top-right{content:var(--hdr-right);font:7.5pt Segoe UI,Arial,sans-serif;color:#5d6d7a}
+  @bottom-left{content:"PT Waschen Alora Indonesia \00B7  Dokumen internal";font:7.5pt Segoe UI,Arial,sans-serif;color:#5d6d7a}
+  @bottom-right{content:"Halaman " counter(page);font:7.5pt Segoe UI,Arial,sans-serif;color:#5d6d7a}}
+@page:first{margin:0;@top-left{content:none}@top-right{content:none}@bottom-left{content:none}@bottom-right{content:none}}
+*{box-sizing:border-box}
+html{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+body{margin:0;font:8.6pt/1.35 "Segoe UI",Arial,sans-serif;color:var(--ink)}
+h1,h2,h3,p{margin:0}
+.pb{break-before:page}
+.cover{height:210mm;display:grid;grid-template-columns:1.1fr 1fr;break-after:page}
+.cover-l{background:var(--navy);color:#fff;padding:22mm 18mm;display:flex;flex-direction:column}
+.cover-l .co{font-size:9pt;letter-spacing:.12em;opacity:.8}
+.cover-l h1{font-size:34pt;line-height:1.05;margin:14mm 0 6mm}
+.cover-l .sub{font-size:11pt;opacity:.9;margin-bottom:5mm}
+.cover-l .meta{margin-top:auto;font-size:8.5pt;opacity:.85;line-height:1.6}
+.cover-r{padding:22mm 16mm;background:#fff}
+.cover-r h3{font-size:9pt;letter-spacing:.1em;color:var(--teal);text-transform:uppercase;margin-bottom:4mm}
+.kv{display:grid;grid-template-columns:1fr 1fr;gap:5mm 8mm;margin-bottom:9mm}
+.kv .big{font-size:22pt;font-weight:700;color:var(--navy);line-height:1}
+.kv .lbl{color:var(--mut);font-size:8.5pt}
+.toc{font-size:9.5pt;line-height:1.9}.toc b{color:var(--teal);display:inline-block;width:6mm}
+.sec-t{display:flex;align-items:baseline;gap:3mm;border-bottom:2px solid var(--teal);padding-bottom:2mm;margin-bottom:2mm}
+.sec-t .n{background:var(--teal);color:#fff;font-weight:700;border-radius:3px;padding:0 6px;font-size:12pt}
+.sec-t h2{font-size:15pt;color:var(--navy)}
+.sec-s{color:var(--mut);margin:0 0 4mm;font-size:9pt}
+.cards{display:grid;grid-template-columns:repeat(3,1fr);gap:3mm;margin-bottom:4mm}
+.card{background:var(--bg);border:1px solid var(--line);border-radius:5px;padding:3mm 4mm;break-inside:avoid}
+.card .t{font-size:7pt;letter-spacing:.08em;color:var(--mut);text-transform:uppercase}
+.card .v{font-size:19pt;font-weight:700;color:var(--navy);line-height:1.15}
+.card .d{font-size:8pt;color:var(--mut)}
+.card.r .v{color:var(--red)}.card.g .v{color:var(--grn)}.card.a .v{color:var(--amb)}
+.box{border:1px solid var(--line);border-left:4px solid var(--amb);background:#fffaf0;border-radius:4px;padding:3mm 4mm;margin:3mm 0;break-inside:avoid}
+.box.red{border-left-color:var(--red);background:#fff5f4}.box.blue{border-left-color:var(--blu);background:#f4f8ff}
+.box h3{font-size:9.5pt;margin-bottom:1.5mm}.box ul{margin:1mm 0 0 4mm;padding:0}.box li{margin:.6mm 0}
+table{border-collapse:collapse;width:100%;font-size:7.6pt}
+th{background:var(--navy);color:#fff;text-align:left;padding:1.4mm 1.8mm;font-weight:600;font-size:7.2pt}
+td{padding:1.3mm 1.8mm;border-bottom:1px solid var(--line);vertical-align:top}
+tr{break-inside:avoid}tbody tr:nth-child(even) td{background:#fafcfd}
+td.r,th.r{text-align:right}td.c,th.c{text-align:center}
+tfoot td{font-weight:700;background:var(--bg);border-top:2px solid var(--navy)}
+.tag{display:inline-block;border-radius:3px;padding:0 4px;font-size:6.8pt;font-weight:600;margin-right:2px;white-space:nowrap}
+.t-g{background:#d1fadf;color:var(--grn)}.t-r{background:#fee4e2;color:var(--red)}.t-a{background:#fef0c7;color:var(--amb)}.t-b{background:#d1e9ff;color:var(--blu)}.t-n{background:#eaecf0;color:#475467}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:6mm;margin-bottom:4mm}.two>div{break-inside:avoid}
+.h3{font-size:10pt;font-weight:700;color:var(--navy);margin:3mm 0 1.5mm}
+.mut{color:var(--mut)}.mono{font-family:Consolas,monospace;font-size:7.3pt}
+.og{font-size:11pt;font-weight:700;color:var(--navy);margin:5mm 0 2mm;border-bottom:1px solid var(--line);padding-bottom:1mm}
+.nc{border:1px solid var(--line);border-radius:5px;margin:0 0 4mm;break-inside:avoid;overflow:hidden}
+.nc-h{display:flex;justify-content:space-between;align-items:center;background:var(--navy);color:#fff;padding:1.8mm 3mm;font-size:8.5pt}
+.nc-h b{font-size:9.5pt}
+.nc-g{display:grid;grid-template-columns:repeat(4,1fr);gap:1.5mm 4mm;padding:2.2mm 3mm;background:var(--bg)}
+.nc-g .l{font-size:6.3pt;letter-spacing:.08em;color:var(--mut);text-transform:uppercase}.nc-g .x{font-weight:600}
+.nc-f{padding:1.5mm 3mm 2mm;font-size:7.3pt;color:var(--mut)}
+svg text{font-family:"Segoe UI",Arial,sans-serif}
+.pipe{margin:2mm 0 3mm}

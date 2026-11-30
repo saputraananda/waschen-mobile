@@ -53,3 +53,13 @@ export function nextStep(training) {
   if (training.status === 'POST_DONE') return 'Isi feedback';
   return 'Menunggu penilaian';
 }
+
+/** Label bintang Skill Matrix. */
+export const STAR_LABEL = { 1: 'Basic', 2: 'Intermediate', 3: 'Proficient', 4: 'Master' };
+
+/** "2026-11-10 08:00:00" menjadi "Nov 2026". */
+export const fmtMonth = (value) => {
+  if (!value) return '-';
+  const [y, m] = String(value).split(/[ T]/)[0].split('-');
+  return `${MONTHS[Number(m) - 1]} ${y}`;
+};
