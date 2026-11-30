@@ -24,10 +24,21 @@ export function posBase() {
   return String(process.env.WASCHEN_POS_API_URL || process.env.WASCHEN_POS_PUBLIC_URL || '').replace(/\/+$/, '');
 }
 
+/**
+ * Alamat POS untuk FILE yang dibuka browser (Foto Item disimpan & dilayani server POS).
+ * Utamakan WASCHEN_POS_PUBLIC_URL; bila kosong pakai WASCHEN_POS_API_URL. Tanpa keduanya, URL relatif
+ * akan jatuh ke server Mobile sendiri (file tidak ada → gambar rusak).
+ */
+export function posPublicBase() {
+  return String(process.env.WASCHEN_POS_PUBLIC_URL || process.env.WASCHEN_POS_API_URL || '').replace(/\/+$/, '');
+}
+
 /** URL Foto Item (relatif di DB) → URL absolut ke server POS. */
 export function posPhotoUrl(u) {
   if (!u || /^https?:\/\//i.test(u)) return u;
-  return `${posBase()}${String(u).startsWith('/') ? '' : '/'}${u}`;
+  const base = posPublicBase();
+  if (!base) console.warn('[item-photo] WASCHEN_POS_PUBLIC_URL belum diset — Foto Item dari POS tidak bisa tampil:', u);
+  return `${base}${String(u).startsWith('/') ? '' : '/'}${u}`;
 }
 
 function realtimeSecret() {

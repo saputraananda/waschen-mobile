@@ -1,7 +1,7 @@
 import { notaSearchPatterns } from '../../utils/notaSearch.js';
 import { mainPool, myWaschenPool } from '../../db/pool.js';
 import { loadItemPhotos } from '../../utils/itemPhotos.js';
-import { parseIdList, loadItemGallery, downloadKeptItemPhotos, syncQcPhotosToPos } from '../../utils/qcItemPhotoSync.js';
+import { parseIdList, loadItemGallery, downloadKeptItemPhotos, syncQcPhotosToPos, posPhotoUrl } from '../../utils/qcItemPhotoSync.js';
 import { fetchSmartlinkWorkLog, groupSmartlinkWork, isSmartlinkTransaction, smartlinkEmployeeIds } from '../../utils/smartlinkWorkLog.js';
 import {
   getProduksiPhotoPublicPath,
@@ -559,9 +559,8 @@ export const getTransactionDetail = async (req, res) => {
       smartlinkByDetail = groupSmartlinkWork(details, slRows, (eid) => nameMap.get(eid) || null, allDetailIds);
     }
 
-    // Foto kondisi item dari kasir (disimpan di server POS → URL absolut ke POS)
-    const posBase = String(process.env.WASCHEN_POS_PUBLIC_URL || '').replace(/\/+$/, '');
-    const posUrl = (u) => (!u || /^https?:\/\//i.test(u) ? u : `${posBase}${String(u).startsWith('/') ? '' : '/'}${u}`);
+    // Foto kondisi item dari kasir (disimpan di server POS → URL absolut ke POS), helper sama dengan form QC
+    const posUrl = posPhotoUrl;
     const itemPhotos = await loadItemPhotos((sql, params) => myWaschenPool.query(sql, params), details);
 
     const data = {
