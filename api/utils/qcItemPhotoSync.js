@@ -29,8 +29,13 @@ export function posBase() {
  * Utamakan WASCHEN_POS_PUBLIC_URL; bila kosong pakai WASCHEN_POS_API_URL. Tanpa keduanya, URL relatif
  * akan jatuh ke server Mobile sendiri (file tidak ada → gambar rusak).
  */
+const PROD_POS_PUBLIC_URL = 'https://pos.mywaschen.com';
+
 export function posPublicBase() {
-  return String(process.env.WASCHEN_POS_PUBLIC_URL || process.env.WASCHEN_POS_API_URL || '').replace(/\/+$/, '');
+  const fromEnv = process.env.WASCHEN_POS_PUBLIC_URL || process.env.WASCHEN_POS_API_URL || '';
+  // Cadangan prod: tanpa env, URL relatif jatuh ke server Mobile (app.mywaschen.com → 422)
+  const base = fromEnv || (process.env.NODE_ENV === 'production' ? PROD_POS_PUBLIC_URL : '');
+  return String(base).replace(/\/+$/, '');
 }
 
 /** URL Foto Item (relatif di DB) → URL absolut ke server POS. */
