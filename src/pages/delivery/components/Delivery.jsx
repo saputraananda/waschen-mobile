@@ -548,8 +548,8 @@ export default function Delivery() {
   const isSearchMode = searchResults !== null;
 
   return (
-    <div className="min-h-[100dvh] bg-slate-100 flex justify-center antialiased font-sans">
-      <div className="w-full max-w-[430px] bg-slate-50 min-h-[100dvh] shadow-2xl flex flex-col relative pb-[max(16px,env(safe-area-inset-bottom))]">
+    <div className="min-h-[calc(var(--dvh)*100)] bg-slate-100 flex justify-center antialiased font-sans">
+      <div className="w-full max-w-[430px] bg-slate-50 min-h-[calc(var(--dvh)*100)] shadow-2xl flex flex-col relative pb-[max(16px,env(safe-area-inset-bottom))]">
 
         <div className="bg-[#5f1340] px-5 pt-safe-header pb-16 rounded-b-[28px] relative overflow-hidden">
           <div className="absolute top-0 right-0 w-40 h-40 bg-white/5 rounded-full -translate-y-1/2 translate-x-1/3 pointer-events-none" />

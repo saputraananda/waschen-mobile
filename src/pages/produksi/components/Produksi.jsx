@@ -333,8 +333,8 @@ export default function Produksi() {
   };
 
   return (
-    <div className="min-h-[100dvh] bg-slate-100 flex justify-center antialiased font-sans">
-      <div className="w-full max-w-[430px] bg-slate-50 min-h-[100dvh] shadow-2xl flex flex-col relative pb-[max(16px,env(safe-area-inset-bottom))]">
+    <div className="min-h-[calc(var(--dvh)*100)] bg-slate-100 flex justify-center antialiased font-sans">
+      <div className="w-full max-w-[430px] bg-slate-50 min-h-[calc(var(--dvh)*100)] shadow-2xl flex flex-col relative pb-[max(16px,env(safe-area-inset-bottom))]">
 
         {/* Header */}
         <div className="bg-[#5f1340] px-5 pt-safe-header pb-16 rounded-b-[28px] relative overflow-hidden">

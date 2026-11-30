@@ -1500,7 +1500,7 @@ export default function Attendance() {
               <img
                 src={photoPreview.url}
                 alt={photoPreview.title || 'Foto absensi'}
-                className="w-full h-auto max-h-[72dvh] object-contain rounded-[12px] bg-slate-100"
+                className="w-full h-auto max-h-[calc(var(--dvh)*72)] object-contain rounded-[12px] bg-slate-100"
               />
             </div>
           </div>

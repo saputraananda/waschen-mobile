@@ -36,7 +36,7 @@ const AcademyOjtObserve = lazy(() => import('./pages/academy/penilaian/OjtObserv
 function SplashScreen({ isTransitioning }) {
   return (
     <div className={`fixed inset-0 bg-slate-100/90 backdrop-blur-[1px] flex justify-center items-center antialiased z-50 transition-opacity duration-700 ease-in-out ${isTransitioning ? 'opacity-0 pointer-events-none' : 'opacity-100'}`}>
-      <div className="w-full max-w-[430px] h-[100dvh] bg-[#2a051b] flex flex-col justify-between items-center py-20 px-6 relative overflow-hidden font-sans text-white shadow-2xl">
+      <div className="w-full max-w-[430px] h-[calc(var(--dvh)*100)] bg-[#2a051b] flex flex-col justify-between items-center py-20 px-6 relative overflow-hidden font-sans text-white shadow-2xl">
 
         {/* ==========================================
             ABSTRACT WAVY BACKDROP (Screenshot 1 Visuals)
@@ -116,7 +116,7 @@ function SplashScreen({ isTransitioning }) {
 
 function PageFallback() {
   return (
-    <div className="min-h-[100dvh] bg-slate-50 flex items-center justify-center">
+    <div className="min-h-[calc(var(--dvh)*100)] bg-slate-50 flex items-center justify-center">
       <div className="w-8 h-8 rounded-full border-2 border-[#5f1340]/20 border-t-[#5f1340] animate-spin" />
     </div>
   );

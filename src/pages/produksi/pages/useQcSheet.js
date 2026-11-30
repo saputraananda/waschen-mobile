@@ -88,6 +88,9 @@ export function useQcSheet({ open, stage, item, txn, onClose, onDone }) {
   const [itemPhotos, setItemPhotos] = useState([]);
   const [removedItemPhotoIds, setRemovedItemPhotoIds] = useState([]);
   const [itemPhotosLoading, setItemPhotosLoading] = useState(false);
+  // Tahap lain (cuci, setrika, packing, delivery): Foto Item / foto QC Frontliner sebagai acuan, LIHAT SAJA
+  const [refPhotos, setRefPhotos] = useState([]);
+  const [refPhotosLoading, setRefPhotosLoading] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState(null);
   const [bagHistory, setBagHistory] = useState([]);
@@ -212,6 +215,20 @@ export function useQcSheet({ open, stage, item, txn, onClose, onDone }) {
       .then((res) => { if (!cancelled) setItemPhotos(Array.isArray(res.data?.data) ? res.data.data : []); })
       .catch(() => { if (!cancelled) setItemPhotos([]); })
       .finally(() => { if (!cancelled) setItemPhotosLoading(false); });
+    return () => { cancelled = true; };
+  }, [open, shareItemPhotos, item?.id]);
+
+  useEffect(() => {
+    if (!open || shareItemPhotos || !item?.id) {
+      setRefPhotos([]);
+      return undefined;
+    }
+    let cancelled = false;
+    setRefPhotosLoading(true);
+    api.get(`/progress/item/${item.id}/item-photos`)
+      .then((res) => { if (!cancelled) setRefPhotos(Array.isArray(res.data?.data) ? res.data.data : []); })
+      .catch(() => { if (!cancelled) setRefPhotos([]); })
+      .finally(() => { if (!cancelled) setRefPhotosLoading(false); });
     return () => { cancelled = true; };
   }, [open, shareItemPhotos, item?.id]);
 
@@ -470,6 +487,8 @@ export function useQcSheet({ open, stage, item, txn, onClose, onDone }) {
     shareItemPhotos,
     itemPhotos,
     itemPhotosLoading,
+    refPhotos,
+    refPhotosLoading,
     removeItemPhoto,
     photoRequired,
     submitting,

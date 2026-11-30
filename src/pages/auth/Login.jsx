@@ -141,8 +141,8 @@ export default function Login() {
     };
 
     return (
-        <div className="min-h-[100dvh] bg-slate-100 flex justify-center items-stretch antialiased font-sans overflow-y-auto">
-            <div className="w-full max-w-[430px] min-h-[100dvh] bg-[#2a051b] overflow-y-auto flex flex-col relative shadow-2xl">
+        <div className="min-h-[calc(var(--dvh)*100)] bg-slate-100 flex justify-center items-stretch antialiased font-sans overflow-y-auto">
+            <div className="w-full max-w-[430px] min-h-[calc(var(--dvh)*100)] bg-[#2a051b] overflow-y-auto flex flex-col relative shadow-2xl">
 
                 {/* ==========================================
                     ABSTRACT WAVY BACKDROP WITH BUBBLES

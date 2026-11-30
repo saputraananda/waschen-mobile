@@ -13,9 +13,11 @@ export function QcModal({ qc, title, subtitle, children }) {
   if (!qc.open) return null;
   return (
     <>
-      <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/60 backdrop-blur-sm p-4" onClick={qc.resetAndClose}>
+      {/* Latar bisa digulir + m-auto (bukan items-center): bila modal lebih tinggi dari layar,
+          bagian atas (judul & tombol tutup) tetap bisa dicapai, tidak terpotong di luar layar. */}
+      <div className="fixed inset-0 z-[60] flex overflow-y-auto overscroll-contain bg-black/60 backdrop-blur-sm p-4" onClick={qc.resetAndClose}>
         <div
-          className="w-full max-w-[430px] max-h-[min(88dvh,760px)] bg-white rounded-[20px] overflow-hidden shadow-[0_12px_60px_rgba(0,0,0,.35)] flex flex-col"
+          className="m-auto w-full max-w-[430px] max-h-[min(calc(var(--dvh)*88),760px)] bg-white rounded-[20px] overflow-hidden shadow-[0_12px_60px_rgba(0,0,0,.35)] flex flex-col"
           onClick={(e) => e.stopPropagation()}
         >
           <div className="px-4 py-3 border-b border-slate-100 flex items-center justify-between flex-shrink-0">
@@ -33,6 +35,7 @@ export function QcModal({ qc, title, subtitle, children }) {
             </button>
           </div>
           <div className="p-4 overflow-y-auto hide-scrollbar flex flex-col gap-4">
+            <ItemReferencePhotos qc={qc} />
             {children}
           </div>
         </div>
@@ -71,13 +74,52 @@ export function QcModal({ qc, title, subtitle, children }) {
               <img
                 src={qc.photoPreview.url}
                 alt={`Preview foto ${qc.photoPreview.index}`}
-                className="w-full h-auto max-h-[72dvh] object-contain rounded-[12px] bg-slate-100"
+                className="w-full h-auto max-h-[calc(var(--dvh)*72)] object-contain rounded-[12px] bg-slate-100"
               />
             </div>
           </div>
         </div>
       )}
     </>
+  );
+}
+
+/**
+ * Foto Item nota (foto kasir + foto QC Frontliner) di paling atas form QC tahap berikutnya,
+ * supaya tim tahu item mana yang dikerjakan. Hanya lihat: tidak bisa dihapus / ditambah di sini.
+ */
+function ItemReferencePhotos({ qc }) {
+  if (qc.shareItemPhotos) return null; // Frontliner: galeri bisa diedit di bagian foto QC
+  const list = qc.refPhotos || [];
+  if (!qc.refPhotosLoading && !list.length) return null;
+  return (
+    <div className="rounded-[14px] border border-slate-200 bg-slate-50 p-3">
+      <div className="flex items-center justify-between gap-2 mb-2">
+        <span className="text-[10.5px] text-slate-700 font-extrabold uppercase tracking-wider flex items-center gap-1.5">
+          <Images className="w-3.5 h-3.5 text-[#5f1340]" /> Foto Item{list.length ? ` · ${list.length}` : ''}
+        </span>
+        <span className="text-[9.5px] font-bold text-slate-400">Dari Frontliner</span>
+      </div>
+      {qc.refPhotosLoading ? (
+        <div className="flex items-center gap-1.5 text-[11px] font-semibold text-slate-400 py-2">
+          <Loader2 className="w-3.5 h-3.5 animate-spin" /> Memuat foto item…
+        </div>
+      ) : (
+        <div className="flex gap-2 overflow-x-auto hide-scrollbar">
+          {list.map((p, i) => (
+            <button
+              key={p.id ?? i}
+              type="button"
+              onClick={() => qc.setPhotoPreview({ url: p.photo_url, index: `Item ${i + 1}/${list.length}` })}
+              className="flex-shrink-0 w-[84px] h-[84px] rounded-[12px] overflow-hidden border border-slate-200 bg-white"
+              aria-label={`Lihat foto item ${i + 1}`}
+            >
+              <img src={p.photo_url} alt={`Foto item ${i + 1}`} loading="lazy" className="w-full h-full object-cover" />
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
   );
 }
 

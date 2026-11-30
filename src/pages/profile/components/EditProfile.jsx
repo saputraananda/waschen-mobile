@@ -200,7 +200,7 @@ function DocPreviewModal({ open, onClose, url, label }) {
                             alt={label}
                             onError={() => setImgErr(true)}
                             className="max-w-full object-contain rounded-[14px] shadow-[0_4px_24px_rgba(0,0,0,.10)]"
-                            style={{ maxHeight: '55dvh' }}
+                            style={{ maxHeight: 'calc(var(--dvh)*55)' }}
                         />
                     )}
                     {fileType === 'pdf' && (
@@ -208,7 +208,7 @@ function DocPreviewModal({ open, onClose, url, label }) {
                             src={url}
                             title={label}
                             className="w-full rounded-[12px] bg-white border border-slate-200"
-                            style={{ height: '55dvh' }}
+                            style={{ height: 'calc(var(--dvh)*55)' }}
                         />
                     )}
                     {(fileType === 'other' || (fileType === 'image' && imgErr)) && (
@@ -609,8 +609,8 @@ export default function ProfileEditPage() {
     const name = formatName(detail?.full_name || '');
 
     return (
-        <div className="min-h-[100dvh] bg-slate-100 flex justify-center">
-            <div className="w-full max-w-[430px] min-h-[100dvh] bg-slate-50 flex flex-col shadow-[0_0_0_1px_rgba(0,0,0,.04),0_8px_48px_rgba(0,0,0,.08)] relative overflow-hidden">
+        <div className="min-h-[calc(var(--dvh)*100)] bg-slate-100 flex justify-center">
+            <div className="w-full max-w-[430px] min-h-[calc(var(--dvh)*100)] bg-slate-50 flex flex-col shadow-[0_0_0_1px_rgba(0,0,0,.04),0_8px_48px_rgba(0,0,0,.08)] relative overflow-hidden">
 
                 {/* ── Hero ── */}
                 <div className="relative overflow-hidden rounded-b-[28px] flex-shrink-0 pb-[22px] pt-safe-header bg-gradient-to-br from-[#210415] via-[#450d2e] to-[#5f1340] text-white shadow-xl shadow-[#5f1340]/20">

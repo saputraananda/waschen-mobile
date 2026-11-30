@@ -988,7 +988,7 @@ export default function Kasbon() {
               <img
                 src={proofItem.proof_url}
                 alt="Foto bukti pengajuan"
-                className="w-full h-auto max-h-[72dvh] object-contain rounded-[12px] bg-slate-100"
+                className="w-full h-auto max-h-[calc(var(--dvh)*72)] object-contain rounded-[12px] bg-slate-100"
               />
             </div>
           </div>
