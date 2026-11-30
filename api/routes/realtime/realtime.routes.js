@@ -227,7 +227,7 @@ async function bindPosEmployee(req, res) {
 }
 
 const uploadQcPhotos = (req, res, next) => {
-  uploadProduksiPhotos.array('photos', 5)(req, res, (err) => {
+  uploadProduksiPhotos.array('photos')(req, res, (err) => {
     if (err) {
       const message = err.code === 'LIMIT_FILE_SIZE'
         ? 'Ukuran foto terlalu besar (maks 6MB per foto).'
@@ -250,6 +250,8 @@ router.post('/progress-qc', (req, res) => {
   uploadQcPhotos(req, res, async () => {
     if (res.headersSent) return;
     if (!(await bindPosEmployee(req, res))) return;
+    // Galeri Foto Item untuk QC dari POS sudah diurus POS (jangan disinkron dua kali)
+    req.qcFromPos = true;
     return requireCleanlinessForProgress(req, res, () => submitQC(req, res));
   });
 });

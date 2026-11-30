@@ -172,7 +172,7 @@ export function SimpleBags({ qc }) {
       </label>
       {optionalKg && (
         <p className="mb-2 text-[10.5px] font-semibold text-slate-500 leading-snug">
-          Rinci jenis pakaian boleh dilewati (dikerjakan Tim Cuci).
+          Opsional — jumlah plastik & rincian jenis pakaian boleh dikosongkan (dihitung Tim Cuci).
         </p>
       )}
       <div className="flex flex-col gap-2">
@@ -558,10 +558,10 @@ export function QcPhotos({ qc }) {
     <div>
       <label className="text-[10.5px] text-slate-700 font-extrabold uppercase tracking-wider block mb-2">
         {qc.isHandover
-          ? 'Foto Bukti Diantar (wajib, maks 5)'
+          ? 'Foto Bukti Diantar (wajib)'
           : qc.qcStatus === 'temuan'
-            ? 'Foto Bukti Temuan (wajib, maks 5)'
-            : `Foto Hasil (${qc.photoRequired ? 'wajib' : 'opsional'}, maks 5)`}
+            ? 'Foto Bukti Temuan (wajib)'
+            : `Foto Hasil (${qc.photoRequired ? 'wajib' : 'opsional'})`}
       </label>
       <input
         ref={qc.fileInputRef}
@@ -570,8 +570,37 @@ export function QcPhotos({ qc }) {
         onChange={qc.handlePickFile}
         className="hidden"
       />
-      {qc.photos.length > 0 && (
+      {qc.shareItemPhotos && (
+        <p className="text-[10.5px] text-slate-500 leading-snug mb-2">
+          {qc.itemPhotosLoading
+            ? 'Memuat Foto Item dari nota…'
+            : 'Foto Item dari nota sudah terisi dan ikut jadi bukti QC. Foto baru otomatis masuk Foto Item; foto yang dihapus di sini ikut terhapus dari Foto Item setelah QC disimpan.'}
+        </p>
+      )}
+      {qc.photoCount > 0 && (
         <div className="grid grid-cols-3 gap-2 mb-2">
+          {qc.itemPhotos.map((p) => (
+            <button
+              key={`item-${p.id}`}
+              type="button"
+              onClick={() => qc.setPhotoPreview({ url: p.photo_url, index: 'Item' })}
+              className="relative rounded-xl overflow-hidden border border-[#5f1340]/30 aspect-square"
+              aria-label="Preview Foto Item"
+            >
+              <img src={p.photo_url} alt="Foto Item" className="w-full h-full object-cover" />
+              <span className="absolute bottom-1 left-1 px-1.5 py-0.5 rounded-md bg-[#5f1340]/85 text-white text-[9px] font-black">Foto Item</span>
+              <span
+                role="button"
+                tabIndex={0}
+                onClick={(e) => { e.stopPropagation(); qc.removeItemPhoto(p); }}
+                onKeyDown={(e) => { if (e.key === 'Enter') { e.stopPropagation(); qc.removeItemPhoto(p); } }}
+                className="absolute top-1 right-1 w-6 h-6 rounded-full bg-black/60 text-white grid place-items-center"
+                aria-label="Hapus Foto Item"
+              >
+                <X className="w-3 h-3" />
+              </span>
+            </button>
+          ))}
           {qc.photos.map((p, i) => (
             <button
               key={i}

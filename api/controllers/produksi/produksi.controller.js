@@ -1,5 +1,7 @@
+import { notaSearchPatterns } from '../../utils/notaSearch.js';
 import { mainPool, myWaschenPool } from '../../db/pool.js';
 import { loadItemPhotos } from '../../utils/itemPhotos.js';
+import { parseIdList, loadItemGallery, downloadKeptItemPhotos, syncQcPhotosToPos, posPhotoUrl } from '../../utils/qcItemPhotoSync.js';
 import { fetchSmartlinkWorkLog, groupSmartlinkWork, isSmartlinkTransaction, smartlinkEmployeeIds } from '../../utils/smartlinkWorkLog.js';
 import {
   getProduksiPhotoPublicPath,
@@ -60,6 +62,66 @@ const STATUS_PERCENT = {
   'Sedang Diantar': 95,
   'Selesai': 100,
   'Dibatalkan': 0
+};
+
+/**
+ * QC lompat tahap (keputusan user 2026-11-26): lewat pencarian, tim tahap berikutnya boleh QC item
+ * yang belum di-QC tahap sebelumnya. Tahap yang terlewat dicatat sebagai baris tr_item_progress
+ * status 'skipped' ("Dilewati") — tidak dihitung KPI/payroll/lembur.
+ */
+const SKIP_FLOW = ['frontliner', 'washing', 'ironing', 'packing', 'delivery'];
+const SKIP_TARGET_STAGES = ['washing', 'ironing', 'packing', 'delivery'];
+const SKIP_STAGE_LABEL = {
+  frontliner: 'Frontliner',
+  washing: 'Tim Cuci',
+  ironing: 'Tim Setrika',
+  packing: 'Tim Packing',
+  delivery: 'Delivery'
+};
+
+/** Tahap yang akan dilewati bila item di-QC di `targetStage`; null = tidak boleh lompat. */
+const skippedStagesFor = (detail, targetStage) => {
+  if (!SKIP_TARGET_STAGES.includes(targetStage)) return null;
+  if (Number(detail.is_on_hold) === 1 || Number(detail.is_cleanox) === 1) return null;
+  if (targetStage === 'delivery' && detail.fulfillment_type !== 'Delivery_Kurir') return null;
+  if (targetStage === 'ironing' && Number(detail.requires_ironing) === 0) return null;
+  const current = SKIP_FLOW.find((s) => STAGE_STATUS[s] === detail.item_work_status);
+  const ci = SKIP_FLOW.indexOf(current);
+  const ti = SKIP_FLOW.indexOf(targetStage);
+  if (ci < 0 || ti < 0 || ci >= ti) return null;
+  // Item tanpa setrika memang tidak pernah lewat Tim Setrika → bukan "dilewati"
+  return SKIP_FLOW.slice(ci, ti).filter((s) => !(s === 'ironing' && Number(detail.requires_ironing) === 0));
+};
+
+/**
+ * Ubah seluruh nota "Ambil di Outlet" → Delivery (mengikuti updateFulfillment di POS):
+ * item aktif jadi Delivery_Kurir, "Siap Diambil" → "Siap Diantar", header is_delivery = 1,
+ * alamat antar diisi alamat pelanggan bila kosong, dan dicatat di status log.
+ */
+export const convertNotaToDelivery = async (transactionId, employeeId) => {
+  const [upd] = await myWaschenPool.query(
+    `UPDATE tr_transaction_detail
+     SET fulfillment_type = 'Delivery_Kurir',
+         item_work_status = CASE WHEN item_work_status = 'Siap Diambil' THEN 'Siap Diantar' ELSE item_work_status END
+     WHERE transaction_id = ? AND is_production = 1
+       AND COALESCE(item_work_status, '') NOT IN ('Dibatalkan', 'Selesai')
+       AND COALESCE(fulfillment_type, '') <> 'Delivery_Kurir'`,
+    [transactionId]
+  );
+  if (!upd.affectedRows) return;
+  await myWaschenPool.query(
+    `UPDATE tr_transaction t
+     LEFT JOIN mst_customer c ON c.id = t.customer_id
+     SET t.is_delivery = 1,
+         t.delivery_address = COALESCE(NULLIF(TRIM(t.delivery_address), ''), NULLIF(TRIM(c.full_address), ''), NULLIF(TRIM(c.address), '')),
+         t.updated_at = NOW()
+     WHERE t.id = ?`,
+    [transactionId]
+  );
+  await myWaschenPool.query(
+    'INSERT INTO tr_transaction_status_log (transaction_id, status, employee_id, notes) VALUES (?, ?, ?, ?)',
+    [transactionId, 'Siap Diantar', employeeId, 'Pengambilan diubah ke Delivery otomatis saat QC Delivery (nota semula Ambil di Outlet)']
+  );
 };
 
 const buildPhotoUrl = (req, photoPath) => {
@@ -266,13 +328,14 @@ export const getList = async (req, res) => {
     let total = 0;
 
     if (search) {
-      const like = `%${search}%`;
+      // Angka saja = nomor nota / barcode dicocokkan dari digit terakhir (utils/notaSearch.js)
+      const sp = notaSearchPatterns(search);
       whereClause = `${EFF_OUTLET_MATCH_SQL} AND (
         t.order_no = ? OR t.barcode = ? OR CAST(t.id AS CHAR) = ?
         OR t.order_no LIKE ? OR t.barcode LIKE ?
         OR c.name LIKE ? OR c.phone LIKE ?
       )`;
-      params = [outletId, search, search, search, like, like, like, like];
+      params = [outletId, search, search, search, sp.nota, sp.nota, sp.text, sp.phone];
       orderClause = `ORDER BY
         CASE
           WHEN t.order_no = ? OR t.barcode = ? OR CAST(t.id AS CHAR) = ? THEN 0
@@ -496,9 +559,8 @@ export const getTransactionDetail = async (req, res) => {
       smartlinkByDetail = groupSmartlinkWork(details, slRows, (eid) => nameMap.get(eid) || null, allDetailIds);
     }
 
-    // Foto kondisi item dari kasir (disimpan di server POS → URL absolut ke POS)
-    const posBase = String(process.env.WASCHEN_POS_PUBLIC_URL || '').replace(/\/+$/, '');
-    const posUrl = (u) => (!u || /^https?:\/\//i.test(u) ? u : `${posBase}${String(u).startsWith('/') ? '' : '/'}${u}`);
+    // Foto kondisi item dari kasir (disimpan di server POS → URL absolut ke POS), helper sama dengan form QC
+    const posUrl = posPhotoUrl;
     const itemPhotos = await loadItemPhotos((sql, params) => myWaschenPool.query(sql, params), details);
 
     const data = {
@@ -533,8 +595,20 @@ export const getTransactionDetail = async (req, res) => {
  *         packings?(JSON [{packing_no, qty_pcs}])
  */
 export const submitQC = async (req, res) => {
-  const incomingPhotos = req.files || [];
+  // QC Frontliner dari app Mobile berbagi galeri dengan Foto Item nota (QC dari POS ditangani POS)
+  const shareItemPhotos = req.body?.stage === 'frontliner' && !req.qcFromPos && Number(req.body?.transaction_detail_id) > 0;
+  const newPhotos = req.files || [];
+  const keepItemPhotoIds = shareItemPhotos ? parseIdList(req.body?.item_photo_ids) : [];
+  const removedItemPhotoIds = shareItemPhotos
+    ? parseIdList(req.body?.removed_item_photo_ids).filter((id) => !keepItemPhotoIds.includes(id))
+    : [];
+  const keptItemPhotos = keepItemPhotoIds.length
+    ? await downloadKeptItemPhotos(Number(req.body.transaction_detail_id), keepItemPhotoIds).catch(() => [])
+    : [];
+  const incomingPhotos = [...keptItemPhotos, ...newPhotos];
   const savedPhotoPaths = [];
+  // Path foto QC yang tersimpan (urutan = incomingPhotos) -> foto baru ditautkan ke Foto Item
+  let qcPhotoPaths = [];
   const cleanupFiles = async () => {
     await Promise.all(savedPhotoPaths.map((p) => deleteProduksiPhotoFile(p.filePath)));
   };
@@ -674,12 +748,26 @@ export const submitQC = async (req, res) => {
       return;
     }
 
+    // Nota "Ambil di Outlet" (mis. dari Smartlink) yang mendadak minta diantar: QC Delivery lewat
+    // pencarian otomatis mengubah seluruh nota jadi Delivery (sama seperti ubah pengambilan di POS).
+    if (stage === 'delivery' && detail.fulfillment_type !== 'Delivery_Kurir'
+      && !['Selesai', 'Dibatalkan', 'Sedang Diantar'].includes(detail.item_work_status)) {
+      await convertNotaToDelivery(detail.txn_id, Number(employeeId) || null);
+      detail.fulfillment_type = 'Delivery_Kurir';
+      if (detail.item_work_status === 'Siap Diambil') detail.item_work_status = 'Siap Diantar';
+    }
+
+    let skippedStages = [];
     if (detail.item_work_status !== STAGE_STATUS[stage]) {
-      await cleanupFiles();
-      return res.status(409).json({
-        success: false,
-        message: `Item tidak berada di tahap ini (posisi sekarang: ${detail.item_work_status})`
-      });
+      const skip = skippedStagesFor(detail, stage);
+      if (!skip) {
+        await cleanupFiles();
+        return res.status(409).json({
+          success: false,
+          message: `Item tidak berada di tahap ini (posisi sekarang: ${detail.item_work_status})`
+        });
+      }
+      skippedStages = skip;
     }
     if (Number(detail.is_on_hold) === 1) {
       await cleanupFiles();
@@ -691,7 +779,8 @@ export const submitQC = async (req, res) => {
     }
 
     const isKiloan = detail.category_code === 'KILOAN' || String(detail.unit).toLowerCase() === 'kg';
-    if (isKiloan && ['frontliner', 'washing', 'ironing'].includes(stage) && bags.length === 0) {
+    // Rincian plastik Frontliner opsional (keputusan user 2026-11-26); Tim Cuci & Setrika tetap wajib total
+    if (isKiloan && ['washing', 'ironing'].includes(stage) && bags.length === 0) {
       await cleanupFiles();
       return res.status(422).json({ success: false, message: 'Item kiloan wajib diisi rincian plastik' });
     }
@@ -811,6 +900,25 @@ export const submitQC = async (req, res) => {
     const progressStatus =
       qc_decision === 'hold' ? 'hold' : qc_decision === 'kembali' ? 'returned' : 'done';
 
+    for (const skipped of skippedStages) {
+      await conn.query(
+        `INSERT INTO tr_item_progress
+           (transaction_id, transaction_detail_id, stage, employee_id, employee_name, role_used,
+            outlet_id, qc_status, qc_decision, notes, status, work_time_flag)
+         VALUES (?, ?, ?, ?, ?, ?, ?, 'aman', 'lanjut', ?, 'skipped', 'normal')`,
+        [
+          detail.txn_id,
+          detail.id,
+          skipped,
+          employeeId,
+          employeeName,
+          roleUsed,
+          workOutletOf(detail, skipped),
+          `Dilewati — langsung di-QC ${SKIP_STAGE_LABEL[stage] || stage}`
+        ]
+      );
+    }
+
     const [progressResult] = await conn.query(
       `INSERT INTO tr_item_progress
          (transaction_id, transaction_detail_id, stage, employee_id, employee_name, role_used,
@@ -929,6 +1037,11 @@ export const submitQC = async (req, res) => {
       }
     } else {
       // hold / kembali (tahap lain) → item tetap di posisi, ditandai hold
+      // (lompat tahap: posisinya dipindah dulu ke tahap ini)
+      if (skippedStages.length) {
+        detailUpdates.push('item_work_status = ?');
+        detailParams.push(STAGE_STATUS[stage]);
+      }
       detailUpdates.push('is_on_hold = 1', 'hold_stage = ?');
       detailParams.push(stage === 'delivery' ? 'packing' : stage);
       if (qc_status === 'temuan') {
@@ -979,7 +1092,7 @@ export const submitQC = async (req, res) => {
         detail.id,
         logStatus,
         employeeId,
-        `[${stage}] QC ${qc_status} — ${qc_decision}${noteText ? ` : ${noteText}` : ''}`
+        `[${stage}] QC ${qc_status} — ${qc_decision}${skippedStages.length ? ` (melewati ${skippedStages.map((x) => SKIP_STAGE_LABEL[x] || x).join(', ')})` : ''}${noteText ? ` : ${noteText}` : ''}`
       ]
     );
 
@@ -1026,6 +1139,7 @@ export const submitQC = async (req, res) => {
         'INSERT INTO tr_item_progress_photo (progress_id, photo_path, photo_type) VALUES ?',
         [photoValues]
       );
+      qcPhotoPaths = photoValues.map((v) => v[1]);
     }
 
     await conn.commit();
@@ -1071,6 +1185,17 @@ export const submitQC = async (req, res) => {
       });
     }
 
+    // QC tersimpan -> perbarui galeri Foto Item di POS (gagal di sini tidak membatalkan QC)
+    const itemPhotos = shareItemPhotos
+      ? await syncQcPhotosToPos({
+        detailId: detail.id,
+        // Foto Item yang dipertahankan disimpan lebih dulu; sisanya = foto baru QC ini
+        photoPaths: qcPhotoPaths.slice(keptItemPhotos.length),
+        removedIds: removedItemPhotoIds,
+        employeeId
+      })
+      : null;
+
     const successMessage =
       stage === 'handover' && qc_decision === 'lanjut'
         ? 'Serah terima tersimpan, item selesai diantar'
@@ -1083,7 +1208,8 @@ export const submitQC = async (req, res) => {
     return res.status(201).json({
       success: true,
       message: successMessage,
-      data: { progress_id: progressId, item: verify[0] }
+      data: { progress_id: progressId, item: verify[0] },
+      ...(itemPhotos ? { itemPhotos } : {})
     });
   } catch (error) {
     if (conn) { try { await conn.rollback(); } catch (_) { /* ignore */ } }
@@ -1290,6 +1416,18 @@ export const getItemKgMaster = async (req, res) => {
  * GET /api/progress/item/:detailId/bag-history
  * Riwayat rincian plastik kiloan per tahap (frontliner, washing, …).
  */
+/** GET /api/progress/item/:detailId/item-photos — Foto Item nota untuk mengisi form QC Frontliner */
+export const getItemPhotosForQc = async (req, res) => {
+  try {
+    const detailId = Number(req.params.detailId);
+    if (!detailId) return res.status(422).json({ success: false, message: 'Item tidak valid' });
+    return res.json({ success: true, data: await loadItemGallery(detailId) });
+  } catch (error) {
+    console.error('getItemPhotosForQc:', error);
+    return res.status(500).json({ success: false, message: 'Gagal memuat Foto Item' });
+  }
+};
+
 export const getItemBagHistory = async (req, res) => {
   try {
     const detailId = Number(req.params.detailId);

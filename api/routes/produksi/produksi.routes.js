@@ -7,6 +7,7 @@ import {
   getList,
   getTransactionDetail,
   getItemBagHistory,
+  getItemPhotosForQc,
   getItemKgMaster,
   submitQC,
   getHolds,
@@ -19,7 +20,7 @@ router.use(requireAuth);
 router.use(requireCleanlinessForProgress);
 
 const uploadProduksiPhotosWithErrorHandling = (req, res, next) => {
-  uploadProduksiPhotos.array('photos', 5)(req, res, (err) => {
+  uploadProduksiPhotos.array('photos')(req, res, (err) => {
     if (err) {
       const message =
         err.code === 'LIMIT_FILE_SIZE'
@@ -38,6 +39,7 @@ router.get('/list', getList);
 router.get('/holds', getHolds);
 router.get('/transaction/:id', getTransactionDetail);
 router.get('/item/:detailId/bag-history', getItemBagHistory);
+router.get('/item/:detailId/item-photos', getItemPhotosForQc);
 router.get('/item-kg', getItemKgMaster);
 router.post('/qc', uploadProduksiPhotosWithErrorHandling, submitQC);
 router.post('/hold/:detailId/resolve', resolveHold);

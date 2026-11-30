@@ -5,7 +5,7 @@ import {
 import useLockBodyScroll from '../../../hooks/useLockBodyScroll.js';
 import { buildProduksiPhotoLines, burnPhotoOverlay, getCurrentUserName } from '../../../utils/photoStamp.js';
 
-const MAX_PHOTOS = 5;
+const MAX_PHOTOS = Infinity; // jumlah foto QC tidak dibatasi
 const QC_PHOTO = { maxEdge: 2560, quality: 0.95 };
 
 const TEMUAN_NOTE = {
@@ -83,6 +83,11 @@ export function useQcSheet({ open, stage, item, txn, onClose, onDone }) {
   const [totalQty, setTotalQty] = useState('');
   const [packings, setPackings] = useState([{ packing_no: 1, qty_pcs: '' }]);
   const [photos, setPhotos] = useState([]);
+  // QC Frontliner berbagi galeri dengan Foto Item nota: terisi otomatis, bisa dibuang/ditambah
+  const shareItemPhotos = stage === 'frontliner';
+  const [itemPhotos, setItemPhotos] = useState([]);
+  const [removedItemPhotoIds, setRemovedItemPhotoIds] = useState([]);
+  const [itemPhotosLoading, setItemPhotosLoading] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState(null);
   const [bagHistory, setBagHistory] = useState([]);
@@ -195,6 +200,28 @@ export function useQcSheet({ open, stage, item, txn, onClose, onDone }) {
     }
   }, [open, needKgItems, historyLoading, bags, draftKey]);
 
+  useEffect(() => {
+    if (!open || !shareItemPhotos || !item?.id) {
+      setItemPhotos([]);
+      setRemovedItemPhotoIds([]);
+      return undefined;
+    }
+    let cancelled = false;
+    setItemPhotosLoading(true);
+    api.get(`/progress/item/${item.id}/item-photos`)
+      .then((res) => { if (!cancelled) setItemPhotos(Array.isArray(res.data?.data) ? res.data.data : []); })
+      .catch(() => { if (!cancelled) setItemPhotos([]); })
+      .finally(() => { if (!cancelled) setItemPhotosLoading(false); });
+    return () => { cancelled = true; };
+  }, [open, shareItemPhotos, item?.id]);
+
+  const photoCount = itemPhotos.length + photos.length;
+
+  const removeItemPhoto = (photo) => {
+    setItemPhotos((prev) => prev.filter((p) => p.id !== photo.id));
+    if (/^\d+$/.test(String(photo.id))) setRemovedItemPhotoIds((prev) => [...prev, photo.id]);
+  };
+
   useLockBodyScroll(open || !!photoPreview);
 
   useEffect(() => {
@@ -251,6 +278,8 @@ export function useQcSheet({ open, stage, item, txn, onClose, onDone }) {
     if (submitting) return;
     photos.forEach((p) => URL.revokeObjectURL(p.preview));
     setPhotos([]);
+    setItemPhotos([]);
+    setRemovedItemPhotoIds([]);
     setQcStatus('aman');
     setDecision('lanjut');
     setNotes('');
@@ -296,7 +325,11 @@ export function useQcSheet({ open, stage, item, txn, onClose, onDone }) {
       setError('Catatan temuan wajib diisi.');
       return;
     }
-    if (photoRequired && photos.length === 0) {
+    if (shareItemPhotos && itemPhotosLoading) {
+      setError('Foto Item masih dimuat, tunggu sebentar.');
+      return;
+    }
+    if (photoRequired && photoCount === 0) {
       setError(isHandover
         ? 'Serah terima wajib menyertakan minimal 1 foto bukti pengantaran.'
         : 'QC wajib menyertakan minimal 1 foto.');
@@ -317,9 +350,10 @@ export function useQcSheet({ open, stage, item, txn, onClose, onDone }) {
         return;
       }
     } else if (needBags) {
-      const valid = bags.every((b) => Number(b.qty_pcs) > 0);
-      if (!valid) {
-        setError('Isi jumlah pakaian per plastik (semua plastik).');
+      // Jumlah per plastik opsional; tapi plastik yang dirinci jenis pakaiannya wajib ada jumlahnya
+      const noQtyIdx = bags.findIndex((b) => !(Number(b.qty_pcs) > 0) && (optionalKg ? bagSum(b) > 0 : false));
+      if (noQtyIdx >= 0) {
+        setError(`Plastik ${noQtyIdx + 1}: isi jumlah pakaian, atau kosongkan rinciannya.`);
         return;
       }
       if (optionalKg) {
@@ -357,7 +391,11 @@ export function useQcSheet({ open, stage, item, txn, onClose, onDone }) {
       fd.append('wa_contacted', stage === 'frontliner' && waContacted ? '1' : '0');
       if (askIroning) fd.append('requires_ironing', requiresIroning ? '1' : '0');
       if (needBags) {
-        fd.append('bags', JSON.stringify(bags.map((b, i) => ({ bag_no: i + 1, qty_pcs: Number(b.qty_pcs) }))));
+        // Plastik yang dikosongkan tidak dikirim (rincian plastik Frontliner opsional)
+        const filledBags = bags
+          .map((b, i) => ({ bag_no: i + 1, qty_pcs: Number(b.qty_pcs) }))
+          .filter((b) => b.qty_pcs > 0);
+        if (filledBags.length) fd.append('bags', JSON.stringify(filledBags));
       } else if (needKgItems || needTotal || (needKgCheck && stage === 'ironing')) {
         // Tim Cuci & Tim Setrika: satu baris total (Setrika ceklis = jumlah yang ditemukan)
         const total = needTotal
@@ -389,11 +427,21 @@ export function useQcSheet({ open, stage, item, txn, onClose, onDone }) {
         fd.append('packings', JSON.stringify(packings.map((p, i) => ({ packing_no: i + 1, qty_pcs: Number(p.qty_pcs) }))));
       }
       photos.forEach((p) => fd.append('photos', p.file, p.file.name));
+      if (shareItemPhotos) {
+        fd.append('item_photo_ids', JSON.stringify(itemPhotos.map((p) => p.id)));
+        if (removedItemPhotoIds.length) fd.append('removed_item_photo_ids', JSON.stringify(removedItemPhotoIds));
+      }
 
       const res = await api.post('/progress/qc', fd);
       localStorage.removeItem(draftKey);
       resetAndClose();
-      onDone(res.data?.message || (isHandover ? 'Serah terima tersimpan' : 'QC tersimpan'));
+      const sync = res.data?.itemPhotos;
+      const syncNote = sync?.error
+        ? ' · Foto Item gagal diperbarui'
+        : sync?.skipped
+          ? ` · ${sync.skipped} foto tidak masuk Foto Item (maks 10 per item)`
+          : '';
+      onDone(`${res.data?.message || (isHandover ? 'Serah terima tersimpan' : 'QC tersimpan')}${syncNote}`);
     } catch (e) {
       setError(e.response?.data?.message || (isHandover ? 'Gagal menyimpan serah terima' : 'Gagal menyimpan QC'));
     } finally {
@@ -418,6 +466,11 @@ export function useQcSheet({ open, stage, item, txn, onClose, onDone }) {
     totalQty, setTotalQty,
     packings, setPackings,
     photos,
+    photoCount,
+    shareItemPhotos,
+    itemPhotos,
+    itemPhotosLoading,
+    removeItemPhoto,
     photoRequired,
     submitting,
     error, setError,
