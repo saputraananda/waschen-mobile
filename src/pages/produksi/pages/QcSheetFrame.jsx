@@ -1,7 +1,7 @@
 import React from 'react';
 import {
   X, Loader2, Camera, Images, Trash2, Plus,
-  ShieldCheck, AlertTriangle, ChevronDown, Check
+  ShieldCheck, AlertTriangle, ChevronDown, Check, StickyNote
 } from 'lucide-react';
 import { kgRowKey } from './useQcSheet.js';
 import CameraCaptureModal from '../../../components/CameraCaptureModal';
@@ -35,6 +35,7 @@ export function QcModal({ qc, title, subtitle, children }) {
             </button>
           </div>
           <div className="p-4 overflow-y-auto hide-scrollbar flex flex-col gap-4">
+            <ItemConditionNote qc={qc} />
             <ItemReferencePhotos qc={qc} />
             {children}
           </div>
@@ -81,6 +82,20 @@ export function QcModal({ qc, title, subtitle, children }) {
         </div>
       )}
     </>
+  );
+}
+
+/** Catatan per item dari frontliner saat nota dibuat (condition_notes) — paling atas, semua tahap QC. */
+function ItemConditionNote({ qc }) {
+  const note = String(qc.item?.condition_notes ?? qc.item?.note ?? '').trim();
+  if (!note || note === '-') return null;
+  return (
+    <div className="rounded-[14px] border border-amber-200 bg-amber-50 px-3 py-2.5">
+      <span className="text-[10.5px] text-amber-800 font-extrabold uppercase tracking-wider flex items-center gap-1.5">
+        <StickyNote className="w-3.5 h-3.5" /> Catatan Item
+      </span>
+      <p className="mt-1 text-[12.5px] font-semibold text-amber-950 whitespace-pre-wrap break-words">{note}</p>
+    </div>
   );
 }
 
