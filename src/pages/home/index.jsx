@@ -12,6 +12,9 @@ import useSoftRefresh from '../../hooks/useSoftRefresh.js';
 import DataUpdatedModal from '../../components/DataUpdatedModal.jsx';
 import { useRealtimeRefresh } from '../../context/SocketContext.jsx';
 import { setPageTitle } from '../../utils/pageTitle.js';
+import ConfirmModal from '../../components/ConfirmModal.jsx';
+import getDisplayRole, { getRoleLabel } from '../../utils/getDisplayRole.js';
+import { needsDeliveryConfirm } from '../../utils/deliveryAccess.js';
 
 export default function Home() {
   const navigate = useNavigate();
@@ -145,8 +148,14 @@ export default function Home() {
     if (['/produksi', '/delivery'].includes(path) && !progressGate.unlocked) {
       return;
     }
+    // Tim produksi lain membuka Delivery → konfirmasi dulu (seperti pindah tahap QC)
+    if (path === '/delivery' && needsDeliveryConfirm(getDisplayRole(currentUser))) {
+      setDeliveryPrompt(true);
+      return;
+    }
     navigate(path);
   };
+  const [deliveryPrompt, setDeliveryPrompt] = useState(false);
 
   return (
     <div className="min-h-screen bg-slate-200/70 flex justify-center items-start antialiased font-sans">
@@ -186,6 +195,19 @@ export default function Home() {
 
         <Navbar />
         <DataUpdatedModal isOpen={showUpdated} onClose={() => setShowUpdated(false)} />
+        <ConfirmModal
+          isOpen={deliveryPrompt}
+          onClose={() => setDeliveryPrompt(false)}
+          onConfirm={() => {
+            setDeliveryPrompt(false);
+            navigate('/delivery', { state: { deliveryConfirmed: true } });
+          }}
+          title="Buka Menu Delivery?"
+          message={`Anda login sebagai ${getRoleLabel(currentUser) || 'karyawan'}. Yakin ingin membuka menu Delivery (pickup QC & pengantaran)? Pastikan Anda berwenang mengerjakan tahap tersebut.`}
+          confirmText="Ya, Lanjutkan"
+          cancelText="Batal"
+          variant="warning"
+        />
       </div>
     </div>
   );

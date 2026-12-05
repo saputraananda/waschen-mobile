@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
+import { DELIVERY_ROLES, needsDeliveryConfirm } from '../../../utils/deliveryAccess.js';
 import {
   ArrowLeft, Loader2, RefreshCw, PackageOpen,
   MapPin, Phone, ChevronRight, Scale, Shirt, AlertTriangle, PauseOctagon,
@@ -25,9 +26,10 @@ import { setPageTitle } from '../../../utils/pageTitle.js';
 import { useRealtimeRefresh } from '../../../context/SocketContext.jsx';
 import useSoftRefresh from '../../../hooks/useSoftRefresh.js';
 
-const DELIVERY_ROLE = 'Delivery Staff';
-// Daily Worker bisa menjalankan fungsi delivery juga
-const canDeliver = (role) => role === DELIVERY_ROLE || role === 'Daily Worker';
+// Tim Delivery & Daily Worker langsung; Tim Cuci/Setrika/Packing hanya setelah konfirmasi di Home
+// (location.state.deliveryConfirmed). Tanpa konfirmasi → kembali ke Home.
+const canDeliver = (role, confirmed = false) =>
+  DELIVERY_ROLES.includes(role) || (confirmed && needsDeliveryConfirm(role));
 
 function MotorbikeIcon({ className = 'w-4 h-4' }) {
   return (
@@ -302,6 +304,8 @@ function DeliveryCard({ txn, tab, onOpen, onItemClick, allowSkip = false }) {
 
 export default function Delivery() {
   const navigate = useNavigate();
+  const location = useLocation();
+  const crossConfirmed = Boolean(location.state?.deliveryConfirmed);
   const [currentUser, setCurrentUser] = useState({ fullName: 'Karyawan Waschen', role: null });
   const [tab, setTab] = useState('pickup'); // pickup | delivery
   const [summary, setSummary] = useState({ pickup: {}, delivery: {} });
@@ -340,7 +344,7 @@ export default function Delivery() {
       return true;
     }
     return false;
-  }, [navigate]);
+  }, [navigate, crossConfirmed]);
 
   useEffect(() => {
     setPageTitle('Delivery');
@@ -358,14 +362,14 @@ export default function Delivery() {
     const fullName = parsed?.fullName || parsed?.name || 'Karyawan Waschen';
     if (displayRole) {
       setCurrentUser({ fullName, role: displayRole, assignedOutletName: parsed?.assignedOutletName || null });
-      if (!canDeliver(displayRole)) navigate('/', { replace: true });
+      if (!canDeliver(displayRole, crossConfirmed)) navigate('/', { replace: true });
     } else {
       fetchAssignedRole(token).then((r) => {
         setCurrentUser({ fullName, role: r, assignedOutletName: parsed?.assignedOutletName || null });
-        if (!canDeliver(r)) navigate('/', { replace: true });
+        if (!canDeliver(r, crossConfirmed)) navigate('/', { replace: true });
       });
     }
-  }, [navigate]);
+  }, [navigate, crossConfirmed]);
 
   const loadData = useCallback(async ({ silent = false } = {}) => {
     if (!silent) setLoading(true);
@@ -416,13 +420,13 @@ export default function Delivery() {
   const { refreshing, showUpdated, setShowUpdated, handleRefresh } = useSoftRefresh(softRefresh);
 
   useEffect(() => {
-    if (canDeliver(role)) {
+    if (canDeliver(role, crossConfirmed)) {
       setSearchQuery('');
       setSearchResults(null);
       setSearchError(null);
       loadData();
     }
-  }, [role, tab, loadData]);
+  }, [role, tab, loadData, crossConfirmed]);
 
   useRealtimeRefresh(['progress', 'delivery'], () => {
     loadData({ silent: true });
@@ -542,7 +546,7 @@ export default function Delivery() {
     else loadData({ silent: true });
   };
 
-  if (role && !canDeliver(role)) return null;
+  if (role && !canDeliver(role, crossConfirmed)) return null;
 
   const displayList = searchResults !== null ? searchResults : txns;
   const isSearchMode = searchResults !== null;

@@ -1,6 +1,7 @@
 import React from 'react';
 import { Calendar, Sun, CreditCard, RefreshCw, Timer, Lock, Receipt, Package, Users, TrendingUp, GraduationCap, ClipboardCheck } from 'lucide-react';
 import getDisplayRole from '../../../utils/getDisplayRole.js';
+import { canOpenDelivery } from '../../../utils/deliveryAccess.js';
 
 function MotorbikeIcon({ className = 'w-5 h-5' }) {
   return (
@@ -33,8 +34,8 @@ export default function MenuSection({
 }) {
   const role = getDisplayRole(currentUser);
   const isDailyWorker = role === 'Daily Worker';
-  // Daily Worker bisa mengerjakan fungsi semua role, termasuk delivery
-  const isDeliveryStaff = role === 'Delivery Staff' || isDailyWorker;
+  // Delivery: Tim Delivery & Daily Worker langsung; Frontliner/Cuci/Setrika/Packing boleh buka dengan konfirmasi
+  const isDeliveryStaff = canOpenDelivery(role) || isDailyWorker;
   const isLeader = [1, '1', true].includes(currentUser?.is_leader) || [1, '1', true].includes(currentUser?.isLeader);
   const lockBadge = menusLocked ? (
     <span className="absolute top-2.5 right-2.5 z-10 inline-flex items-center gap-1 rounded-full bg-rose-50 border border-rose-200 px-1.5 py-0.5 text-[9px] font-black text-rose-700">
