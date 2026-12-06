@@ -22,6 +22,7 @@ import TransactionDetailModal from '../../produksi/components/TransactionDetailM
 import BarcodeScannerModal from '../../../components/BarcodeScannerModal.jsx';
 import ConfirmModal, { AlertModal } from '../../../components/ConfirmModal.jsx';
 import DataUpdatedModal from '../../../components/DataUpdatedModal.jsx';
+import WorkOutletPicker, { WorkOutletBanner, useWorkOutlet } from '../../../components/WorkOutletPicker.jsx';
 import { setPageTitle } from '../../../utils/pageTitle.js';
 import { useRealtimeRefresh } from '../../../context/SocketContext.jsx';
 import useSoftRefresh from '../../../hooks/useSoftRefresh.js';
@@ -419,6 +420,17 @@ export default function Delivery() {
   }, [searchQuery, runSearch, loadData]);
   const { refreshing, showUpdated, setShowUpdated, handleRefresh } = useSoftRefresh(softRefresh);
 
+  // Outlet pilihan (karyawan backup): ganti outlet → tutup lembar terbuka & muat ulang
+  const workOutlet = useWorkOutlet();
+  const workOutletId = workOutlet?.id || null;
+  const prevWorkOutletRef = useRef(workOutletId);
+  useEffect(() => {
+    if (prevWorkOutletRef.current === workOutletId) return;
+    prevWorkOutletRef.current = workOutletId;
+    setQcTarget(null);
+    setDetailTxnId(null);
+  }, [workOutletId]);
+
   useEffect(() => {
     if (canDeliver(role, crossConfirmed)) {
       setSearchQuery('');
@@ -426,7 +438,7 @@ export default function Delivery() {
       setSearchError(null);
       loadData();
     }
-  }, [role, tab, loadData, crossConfirmed]);
+  }, [role, tab, loadData, crossConfirmed, workOutletId]);
 
   useRealtimeRefresh(['progress', 'delivery'], () => {
     loadData({ silent: true });
@@ -570,8 +582,9 @@ export default function Delivery() {
               <h1 className="text-white text-[16px] font-black leading-tight">Delivery</h1>
               <p className="text-pink-100/70 text-[10.5px] font-semibold truncate">
                 {formatName(currentUser.fullName)}
-                {[getRoleLabel(currentUser.role), currentUser.assignedOutletName].filter(Boolean).map((t) => ` · ${t}`).join('')}
+                {[getRoleLabel(currentUser.role)].filter(Boolean).map((t) => ` · ${t}`).join('')}
               </p>
+              <WorkOutletPicker endpoint="/delivery/outlets" />
             </div>
             <button
               type="button"
@@ -617,6 +630,8 @@ export default function Delivery() {
             </button>
           </div>
         </div>
+
+        <WorkOutletBanner />
 
         {/* Tabs */}
         <div className={`px-4 mt-3 relative z-10 ${isSearchMode ? 'hidden' : ''}`}>

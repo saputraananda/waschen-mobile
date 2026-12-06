@@ -606,6 +606,15 @@ export const submitQC = async (req, res) => {
     ? await downloadKeptItemPhotos(Number(req.body.transaction_detail_id), keepItemPhotoIds).catch(() => [])
     : [];
   const incomingPhotos = [...keptItemPhotos, ...newPhotos];
+  // Frontliner: Foto Item = foto QC. Bila unduhan Foto Item gagal (mis. POS tak terjangkau), foto yang
+  // masih ada di galeri tetap dihitung memenuhi syarat foto QC (QC tersimpan tanpa salinan foto).
+  let galleryPhotoCount = keptItemPhotos.length;
+  if (shareItemPhotos && keepItemPhotoIds.length && !galleryPhotoCount) {
+    const keep = new Set(keepItemPhotoIds.map(String));
+    galleryPhotoCount = await loadItemGallery(Number(req.body.transaction_detail_id))
+      .then((g) => g.filter((p) => keep.has(String(p.id))).length)
+      .catch(() => 0);
+  }
   const savedPhotoPaths = [];
   // Path foto QC yang tersimpan (urutan = incomingPhotos) -> foto baru ditautkan ke Foto Item
   let qcPhotoPaths = [];
@@ -642,7 +651,7 @@ export const submitQC = async (req, res) => {
     }
     // Semua QC wajib foto, kecuali Tim Cuci & Tim Setrika saat aman
     const photoOptional = ['washing', 'ironing'].includes(stage) && qc_status === 'aman';
-    if (incomingPhotos.length === 0 && !photoOptional) {
+    if (incomingPhotos.length === 0 && galleryPhotoCount === 0 && !photoOptional) {
       await cleanupFiles();
       return res.status(422).json({
         success: false,

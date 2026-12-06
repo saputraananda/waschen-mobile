@@ -16,6 +16,7 @@ import { useRealtimeRefresh } from '../../../context/SocketContext.jsx';
 import { setPageTitle } from '../../../utils/pageTitle.js';
 import useSoftRefresh from '../../../hooks/useSoftRefresh.js';
 import DataUpdatedModal from '../../../components/DataUpdatedModal.jsx';
+import WorkOutletPicker, { WorkOutletBanner, useWorkOutlet } from '../../../components/WorkOutletPicker.jsx';
 
 const PAGE_SIZE = 10;
 const MAX_SOFT_REFRESH = 100; // batas jumlah nota yang dimuat ulang diam-diam (limit maks API)
@@ -135,7 +136,7 @@ export default function Produksi() {
       if (seq !== listSeqRef.current) return;
       if (!handleAuthError(e)) setError('Gagal memuat data');
     } finally {
-      if (!silent && seq === listSeqRef.current) setLoading(false);
+      if (seq === listSeqRef.current) setLoading(false); // request terbaru (silent atau tidak) selalu menutup spinner
     }
   }, [handleAuthError]);
 
@@ -166,6 +167,21 @@ export default function Produksi() {
     setShowHolds(false);
     loadData(activeStage);
   }, [activeStage, loadData]);
+
+  // Ganti outlet (karyawan backup): tutup lembar terbuka, kosongkan pencarian, muat ulang daftar outlet baru
+  const workOutlet = useWorkOutlet();
+  const workOutletId = workOutlet?.id || null;
+  const prevWorkOutletRef = useRef(workOutletId);
+  useEffect(() => {
+    if (prevWorkOutletRef.current === workOutletId) return;
+    prevWorkOutletRef.current = workOutletId;
+    setQcTarget(null);
+    setDetailTxnId(null);
+    setSearchQuery('');
+    setSearchResults(null);
+    setShowHolds(false);
+    loadData(activeStage);
+  }, [workOutletId, activeStage, loadData]);
 
   const runSearch = useCallback(async (q) => {
     setSearching(true);
@@ -253,7 +269,7 @@ export default function Produksi() {
         setSearching(false);
         setScanNotice({
           title: 'Nota Tidak Ditemukan',
-          message: `Nota "${key}" tidak ditemukan di outlet ini. Pastikan QR/barcode sesuai nota Waschen.`,
+          message: `Nota "${key}" tidak ditemukan di outlet ini. Bila nota milik outlet lain, pilih outlet tersebut di bagian atas. Pastikan QR/barcode sesuai nota Waschen.`,
           variant: 'warning',
         });
         return;
@@ -351,8 +367,9 @@ export default function Produksi() {
             <div className="min-w-0">
               <h1 className="text-white text-[16px] font-black leading-tight">Progres Pengerjaan</h1>
               <p className="text-pink-100/70 text-[10.5px] font-semibold truncate">
-                {[formatName(currentUser.fullName || currentUser.full_name), getRoleLabel(currentUser.role), currentUser.assignedOutletName].filter(Boolean).join(' · ')}
+                {[formatName(currentUser.fullName || currentUser.full_name), getRoleLabel(currentUser.role)].filter(Boolean).join(' · ')}
               </p>
+              <WorkOutletPicker endpoint="/progress/outlets" />
             </div>
             <button
               type="button"
@@ -398,6 +415,8 @@ export default function Produksi() {
             </button>
           </div>
         </div>
+
+        <WorkOutletBanner />
 
         {/* Tabs tahap */}
         <div className={`px-4 mt-3 relative z-10 ${searchResults !== null ? 'hidden' : ''}`}>

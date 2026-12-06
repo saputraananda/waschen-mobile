@@ -1,9 +1,13 @@
 import axios from 'axios';
+import { getWorkOutlet, usesWorkOutlet } from './workOutlet.js';
 
 export const api = axios.create({ baseURL: '/api', timeout: 45000 });
 api.interceptors.request.use((config) => {
   const token = localStorage.getItem('token');
   if (token) config.headers.Authorization = `Bearer ${token}`;
+  // Karyawan backup: Produksi & Delivery memakai outlet pilihan (default outlet master)
+  const work = usesWorkOutlet(config.url) ? getWorkOutlet() : null;
+  if (work) config.headers['X-Work-Outlet-Id'] = String(work.id);
   return config;
 });
 

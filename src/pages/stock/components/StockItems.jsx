@@ -9,6 +9,8 @@ import useSoftRefresh from '../../../hooks/useSoftRefresh.js';
 import useLockBodyScroll from '../../../hooks/useLockBodyScroll.js';
 import DataUpdatedModal from '../../../components/DataUpdatedModal.jsx';
 import { setPageTitle } from '../../../utils/pageTitle.js';
+import WorkOutletPicker, { WorkOutletBanner, useWorkOutlet } from '../../../components/WorkOutletPicker.jsx';
+import { getWorkOutlet } from '../../../utils/workOutlet.js';
 
 const ROLES = [
   ['', 'Semua tim'],
@@ -23,6 +25,9 @@ const api = axios.create({ baseURL: '/api', timeout: 20000 });
 api.interceptors.request.use((config) => {
   const token = localStorage.getItem('token');
   if (token) config.headers.Authorization = `Bearer ${token}`;
+  // Karyawan backup: stok & opname mengikuti outlet pilihan (default outlet master)
+  const work = getWorkOutlet();
+  if (work) config.headers['X-Work-Outlet-Id'] = String(work.id);
   return config;
 });
 
@@ -72,6 +77,7 @@ export default function StockItems() {
     return false;
   }, [navigate]);
 
+  const workOutletId = useWorkOutlet()?.id || null;
   const load = useCallback(async () => {
     setError('');
     const res = await api.get('/inventory/mine', { params: role ? { role } : {} });
@@ -79,7 +85,7 @@ export default function StockItems() {
     const rows = data.items || [];
     setOutletName(data.outletName || '');
     setItems(rows);
-  }, [role]);
+  }, [role, workOutletId]); // eslint-disable-line react-hooks/exhaustive-deps -- muat ulang saat outlet pilihan berganti
 
   useEffect(() => {
     setPageTitle('Stok Barang');
@@ -200,6 +206,7 @@ export default function StockItems() {
             <span className="text-[22px] font-black text-white tracking-tight leading-tight block mt-0.5">
               Stok Barang
             </span>
+            <WorkOutletPicker endpoint="/inventory/outlets" />
           </div>
         </div>
 
@@ -223,9 +230,9 @@ export default function StockItems() {
               placeholder="Cari barang"
               className="w-full text-[12px] font-bold text-slate-700 bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-2.5 outline-none placeholder:font-medium placeholder:text-slate-400"
             />
-            <p className="mt-2 text-[11px] text-slate-400 font-medium">
-              {outletName || 'Outlet belum ditetapkan'}
-            </p>
+            {!outletName && (
+              <p className="mt-2 text-[11px] text-slate-400 font-medium">Outlet belum ditetapkan</p>
+            )}
             {role ? (
               <button
                 type="button"
@@ -236,6 +243,8 @@ export default function StockItems() {
               </button>
             ) : null}
           </div>
+
+          <WorkOutletBanner />
 
           <div className="mx-4 mt-5">
             <div className="flex justify-between items-center mb-3 px-1">

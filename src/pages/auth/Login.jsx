@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { clearWorkOutlet } from '../../utils/workOutlet.js';
 import { useNavigate } from 'react-router-dom';
 import axios from 'axios';
 import { startAuthentication } from '@simplewebauthn/browser';
@@ -66,6 +67,7 @@ export default function Login() {
                 // Save auth data
                 localStorage.setItem('token', response.data.token);
                 localStorage.setItem('user', JSON.stringify(response.data.user));
+                clearWorkOutlet(); // login ulang: kembali ke outlet master
                 window.dispatchEvent(new Event('waschen:auth-changed'));
                 goToHomeFresh();
             } else {
@@ -118,6 +120,7 @@ export default function Login() {
             if (verifyRes.data && verifyRes.data.success) {
                 localStorage.setItem('token', verifyRes.data.token);
                 localStorage.setItem('user', JSON.stringify(verifyRes.data.user));
+                clearWorkOutlet(); // login ulang: kembali ke outlet master
                 window.dispatchEvent(new Event('waschen:auth-changed'));
                 goToHomeFresh();
             } else {

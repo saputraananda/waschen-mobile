@@ -15,14 +15,14 @@ export function QcModal({ qc, title, subtitle, children }) {
     <>
       {/* Latar bisa digulir + m-auto (bukan items-center): bila modal lebih tinggi dari layar,
           bagian atas (judul & tombol tutup) tetap bisa dicapai, tidak terpotong di luar layar. */}
-      <div className="fixed inset-0 z-[60] flex overflow-y-auto overscroll-contain bg-black/60 backdrop-blur-sm p-4" onClick={qc.resetAndClose}>
+      <div className="fixed inset-0 z-[60] flex overflow-y-auto overscroll-contain bg-black/60 backdrop-blur-sm p-2 min-[380px]:p-4" onClick={qc.resetAndClose}>
         <div
           className="m-auto w-full max-w-[430px] max-h-[min(calc(var(--dvh)*88),760px)] bg-white rounded-[20px] overflow-hidden shadow-[0_12px_60px_rgba(0,0,0,.35)] flex flex-col"
           onClick={(e) => e.stopPropagation()}
         >
-          <div className="px-4 py-3 border-b border-slate-100 flex items-center justify-between flex-shrink-0">
+          <div className="px-3 min-[380px]:px-4 py-3 border-b border-slate-100 flex items-center justify-between gap-2 flex-shrink-0">
             <div className="min-w-0">
-              <div className="text-[14px] font-extrabold text-slate-900 truncate">{title}</div>
+              <div className="text-[14px] font-extrabold leading-snug text-slate-900 line-clamp-2 break-words">{title}</div>
               <div className="text-[10.5px] text-slate-400 font-semibold truncate">{subtitle}</div>
             </div>
             <button
@@ -34,7 +34,7 @@ export function QcModal({ qc, title, subtitle, children }) {
               <X className="w-4 h-4" />
             </button>
           </div>
-          <div className="p-4 overflow-y-auto hide-scrollbar flex flex-col gap-4">
+          <div className="p-3 min-[380px]:p-4 overflow-y-auto hide-scrollbar flex flex-col gap-4">
             <ItemConditionNote qc={qc} />
             <ItemReferencePhotos qc={qc} />
             {children}
@@ -272,7 +272,7 @@ export function SimpleBags({ qc }) {
                     <ChevronDown className="w-4 h-4 text-[#5f1340] transition-transform group-open:rotate-180" />
                   </span>
                 </summary>
-                <div className="border-t border-[#5f1340]/10 bg-white p-2 flex flex-col gap-1.5">
+                <div className="border-t border-[#5f1340]/10 bg-white p-3 flex flex-col gap-2.5">
                   <KgFields bag={b} bagIndex={i} patchBag={patchBag} kgMaster={kgMaster} />
                 </div>
               </details>
@@ -297,8 +297,8 @@ function KgFields({ bag: b, bagIndex: i, patchBag, kgMaster }) {
   return (
     <>
       {kgMaster.map((m) => (
-        <div key={m.id} className="flex items-center justify-between gap-2">
-          <span className="text-[12px] font-semibold text-slate-700 min-w-0 truncate">{m.name}</span>
+        <div key={m.id} className="flex items-center justify-between gap-3 py-0.5">
+          <span className="text-[14.5px] font-semibold text-slate-800 min-w-0 leading-snug">{m.name}</span>
           <input
             type="number"
             min="0"
@@ -308,7 +308,7 @@ function KgFields({ bag: b, bagIndex: i, patchBag, kgMaster }) {
             aria-label={`Plastik ${i + 1} ${m.name}`}
             value={b.kg?.[m.id] ?? ''}
             onChange={(e) => patchBag((x) => ({ ...x, kg: { ...x.kg, [m.id]: e.target.value } }))}
-            className="w-[64px] flex-shrink-0 text-[12px] font-bold text-slate-700 bg-slate-50 border border-slate-200 rounded-xl px-2 py-1.5 outline-none text-center"
+            className="w-[76px] sm:w-[88px] h-11 flex-shrink-0 text-[16px] font-extrabold text-slate-800 bg-slate-50 border border-slate-200 rounded-xl px-2 outline-none text-center focus:border-[#5f1340]/50 focus:bg-white"
           />
         </div>
       ))}
@@ -322,7 +322,7 @@ function KgFields({ bag: b, bagIndex: i, patchBag, kgMaster }) {
               placeholder="Lainnya, contoh : Selimut"
               value={o.name}
               onChange={(e) => patchOther({ name: e.target.value })}
-              className="flex-1 min-w-0 text-[12px] font-semibold text-slate-700 bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-1.5 outline-none"
+              className="flex-1 min-w-0 h-11 text-[14.5px] font-semibold text-slate-800 bg-slate-50 border border-slate-200 rounded-xl px-3 outline-none focus:border-[#5f1340]/50 focus:bg-white"
             />
             <input
               type="number"
@@ -333,12 +333,12 @@ function KgFields({ bag: b, bagIndex: i, patchBag, kgMaster }) {
               aria-label={`Plastik ${i + 1} lainnya ${oi + 1}`}
               value={o.qty}
               onChange={(e) => patchOther({ qty: e.target.value })}
-              className="w-[64px] flex-shrink-0 text-[12px] font-bold text-slate-700 bg-slate-50 border border-slate-200 rounded-xl px-2 py-1.5 outline-none text-center"
+              className="w-[76px] sm:w-[88px] h-11 flex-shrink-0 text-[16px] font-extrabold text-slate-800 bg-slate-50 border border-slate-200 rounded-xl px-2 outline-none text-center focus:border-[#5f1340]/50 focus:bg-white"
             />
             <button
               type="button"
               onClick={() => patchBag((x) => ({ ...x, others: x.others.filter((_, yi) => yi !== oi) }))}
-              className="w-8 h-8 rounded-[10px] border border-red-200 bg-red-50 text-red-500 grid place-items-center flex-shrink-0"
+              className="w-11 h-11 rounded-xl border border-red-200 bg-red-50 text-red-500 grid place-items-center flex-shrink-0"
               aria-label={`Hapus lainnya ${oi + 1}`}
             >
               <Trash2 className="w-3.5 h-3.5" />
@@ -349,9 +349,9 @@ function KgFields({ bag: b, bagIndex: i, patchBag, kgMaster }) {
       <button
         type="button"
         onClick={() => patchBag((x) => ({ ...x, others: [...(x.others || []), { name: '', qty: '' }] }))}
-        className="self-start pt-1 text-[11px] font-extrabold text-[#5f1340] flex items-center gap-1"
+        className="self-start pt-1.5 pb-0.5 text-[13px] font-extrabold text-[#5f1340] flex items-center gap-1"
       >
-        <Plus className="w-3.5 h-3.5" /> Lainnya
+        <Plus className="w-4 h-4" /> Lainnya
       </button>
     </>
   );
@@ -400,7 +400,7 @@ export function KgBags({ qc }) {
         {kgSource && <span className="normal-case font-normal text-slate-500"> (sudah terisi, cek & ubah bila perlu)</span>}
       </label>
       <KgSourceNote source={kgSource} />
-      <div className="rounded-[14px] border border-slate-200 bg-white p-2 flex flex-col gap-1.5">
+      <div className="rounded-[14px] border border-slate-200 bg-white p-3 flex flex-col gap-2.5">
         <KgFields bag={bag} bagIndex={0} patchBag={patchBag} kgMaster={kgMaster} />
       </div>
       <p className="mt-2 text-[12px] font-extrabold text-slate-800">Total {sum} pcs</p>
@@ -443,24 +443,29 @@ export function KgChecklist({ qc }) {
       </label>
       <KgSourceNote source={qc.kgSource} />
       <div className="rounded-[14px] border border-slate-200 bg-white divide-y divide-slate-100 overflow-hidden">
-        <div className="grid grid-cols-[minmax(0,1fr)_52px_88px] items-center gap-2 px-3 py-2 bg-slate-50 text-[10px] font-extrabold uppercase tracking-wider text-slate-500">
-          <span>Jenis Pakaian</span>
-          <span className="text-center">Pcs</span>
-          <span className="text-center">Cek</span>
+        <div className="flex items-center justify-between gap-2 px-3 py-2 bg-slate-50 text-[10px] font-extrabold uppercase tracking-wider text-slate-500">
+          <span>Jenis Pakaian · Pcs</span>
+          <span className="w-[84px] text-center flex-shrink-0">Cek</span>
         </div>
         {kgRows.map((k) => {
           const c = kgChecks[kgRowKey(k)] || {};
           return (
             <div key={kgRowKey(k)} className={`px-3 py-2 ${c.match === false ? 'bg-red-50/60' : c.match ? 'bg-emerald-50/40' : ''}`}>
-              <div className="grid grid-cols-[minmax(0,1fr)_52px_88px] items-center gap-2">
-                <div className="text-[12.5px] font-semibold text-slate-700 truncate">{k.item_name}</div>
-                <div className="text-center text-[20px] font-black leading-none text-[#5f1340] tabular-nums">{k.qty_pcs}</div>
-                <div className="flex justify-end gap-2">
+              {/* Nama ditulis penuh (boleh turun baris), jumlah di bawahnya — muat di HP layar sempit */}
+              <div className="flex items-center gap-2">
+                <div className="min-w-0 flex-1">
+                  <div className="text-[13px] font-semibold leading-snug text-slate-700 break-words">{k.item_name}</div>
+                  <div className="mt-0.5 flex items-baseline gap-1 text-[#5f1340]">
+                    <span className="text-[19px] font-black leading-none tabular-nums">{k.qty_pcs}</span>
+                    <span className="text-[10.5px] font-extrabold">pcs</span>
+                  </div>
+                </div>
+                <div className="flex flex-shrink-0 gap-1.5">
                 <button
                   type="button"
                   onClick={() => setKgCheck(k, { match: true, actual: '' })}
                   aria-label={`${k.item_name} sesuai`}
-                  className={`w-10 h-10 rounded-[12px] border grid place-items-center flex-shrink-0 ${c.match === true ? 'bg-emerald-500 border-emerald-500 text-white' : 'bg-white border-slate-200 text-slate-400'}`}
+                  className={`w-[39px] h-[39px] rounded-[12px] border grid place-items-center flex-shrink-0 ${c.match === true ? 'bg-emerald-500 border-emerald-500 text-white' : 'bg-white border-slate-200 text-slate-400'}`}
                 >
                   <Check className="w-5 h-5" strokeWidth={3} />
                 </button>
@@ -468,14 +473,14 @@ export function KgChecklist({ qc }) {
                   type="button"
                   onClick={() => setKgCheck(k, { match: false })}
                   aria-label={`${k.item_name} tidak sesuai`}
-                  className={`w-10 h-10 rounded-[12px] border grid place-items-center flex-shrink-0 ${c.match === false ? 'bg-red-500 border-red-500 text-white' : 'bg-white border-slate-200 text-slate-400'}`}
+                  className={`w-[39px] h-[39px] rounded-[12px] border grid place-items-center flex-shrink-0 ${c.match === false ? 'bg-red-500 border-red-500 text-white' : 'bg-white border-slate-200 text-slate-400'}`}
                 >
                   <X className="w-5 h-5" strokeWidth={3} />
                 </button>
                 </div>
               </div>
               {c.match === false && (
-                <div className="mt-2 flex items-center gap-2">
+                <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1">
                   <span className="text-[11px] font-bold text-red-700 flex-shrink-0">Jumlah ditemukan</span>
                   <input
                     type="number"
@@ -484,7 +489,7 @@ export function KgChecklist({ qc }) {
                     placeholder={`bukan ${k.qty_pcs}`}
                     value={c.actual ?? ''}
                     onChange={(e) => setKgCheck(k, { actual: e.target.value })}
-                    className="flex-1 min-w-0 text-[12px] font-bold text-slate-700 bg-white border border-red-200 rounded-xl px-3 py-2 outline-none"
+                    className="flex-1 min-w-[72px] text-[13px] font-bold text-slate-700 bg-white border border-red-200 rounded-xl px-3 py-2 outline-none"
                   />
                   <span className="text-[11px] font-bold text-slate-500">pcs</span>
                 </div>
