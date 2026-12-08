@@ -1,4 +1,4 @@
-import { notaSearchPatterns } from '../../utils/notaSearch.js';
+import { notaSearchPatterns, notaSearchWhere } from '../../utils/notaSearch.js';
 import { myWaschenPool } from '../../db/pool.js';
 
 const FULFILLMENT_DELIVERY = 'Delivery_Kurir';
@@ -145,7 +145,8 @@ const presentAsDelivery = (txns, details) => {
 
 /**
  * GET /api/delivery/search?q=
- * Cari nota by order_no / barcode / nama / HP. Termasuk nota Ambil di Outlet (mis. Smartlink yang
+ * Cari nota by order_no / barcode / nama / HP di SEMUA outlet (nota outlet sendiri lebih dulu;
+ * nota outlet lain ditandai is_other_outlet). Termasuk nota Ambil di Outlet (mis. Smartlink yang
  * mendadak minta diantar): ditandai convert_to_delivery dan jadi Delivery saat di-QC.
  */
 export const searchDelivery = async (req, res) => {
@@ -161,13 +162,14 @@ export const searchDelivery = async (req, res) => {
 
     // Angka saja = nomor nota / barcode dicocokkan dari digit terakhir (utils/notaSearch.js)
     const sp = notaSearchPatterns(search);
+    const where = notaSearchWhere(sp);
     const [txns] = await myWaschenPool.query(
       `SELECT DISTINCT
               t.id, t.order_no, t.barcode, t.customer_id, t.order_category,
               t.total_weight_kg, t.total_pcs, t.work_status, t.order_date,
               t.estimated_finished_at, t.special_notes, t.delivery_notes,
               t.is_delivery, t.delivery_address AS delivery_address_raw,
-              t.payment_status,
+              t.payment_status, t.outlet_id, nto.name AS outlet_name,
               c.name AS customer_name, c.phone AS customer_phone,
               c.full_address, c.address, c.block, c.house_number,
               c.sub_district, c.district, c.city, c.postal_code, c.landmark,
@@ -175,26 +177,17 @@ export const searchDelivery = async (req, res) => {
        FROM tr_transaction t
        JOIN tr_transaction_detail d ON d.transaction_id = t.id
        LEFT JOIN mst_customer c ON c.id = t.customer_id
-       WHERE t.outlet_id = ?
-         AND d.is_production = 1
+       LEFT JOIN mst_outlet nto ON nto.id = t.outlet_id
+       WHERE d.is_production = 1
          AND COALESCE(d.item_work_status, '') <> 'Dibatalkan'
-         AND (
-           t.order_no = ? OR t.barcode = ? OR CAST(t.id AS CHAR) = ?
-           OR t.order_no LIKE ? OR t.barcode LIKE ?
-           OR c.name LIKE ? OR c.phone LIKE ?
-         )
+         AND ${where.sql}
        ORDER BY
-         CASE
-           WHEN t.order_no = ? OR t.barcode = ? OR CAST(t.id AS CHAR) = ? THEN 0
-           ELSE 1
-         END,
+         (t.outlet_id = ?) DESC,
+         (t.order_no = ?) DESC,
          t.order_date DESC
        LIMIT 50`,
-      [
-        outletId,
-        search, search, search, sp.nota, sp.nota, sp.text, sp.phone,
-        search, search, search
-      ]
+      // Hanya nomor nota (digit terakhir sama persis) & nama customer; outlet sendiri dulu
+      [...where.params, outletId, search]
     );
 
     if (txns.length === 0) {
@@ -208,7 +201,8 @@ export const searchDelivery = async (req, res) => {
       message: 'OK',
       data: mapTxnRows(txns, shownDetails, null).map((t) => ({
         ...t,
-        convert_to_delivery: convertIds.has(t.id) ? 1 : 0
+        convert_to_delivery: convertIds.has(t.id) ? 1 : 0,
+        is_other_outlet: Number(t.outlet_id) !== Number(outletId) ? 1 : 0
       }))
     });
   } catch (error) {

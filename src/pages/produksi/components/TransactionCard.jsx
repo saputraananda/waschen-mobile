@@ -4,6 +4,7 @@ import { formatDateTime, isKiloanItem } from '../../../utils/produksiShared.js';
 import { STAGE_ITEM_STATUS as STAGE_STATUS, skippedStagesForItem, skipLabel } from '../../../utils/notaScan.js';
 import formatName from '../../../utils/FormatName.js';
 import DropPointBadge from '../../../components/DropPointBadge.jsx';
+import OtherOutletBadge from '../../../components/OtherOutletBadge.jsx';
 import { customerPickLabel } from '../../../utils/customerPickLabel.js';
 
 /**
@@ -41,6 +42,7 @@ function TransactionCard({ txn, activeStage, onOpen, onItemClick, allowSkip = fa
             <div className="flex items-center gap-1.5">
               <span className="text-[13px] font-black text-slate-800 truncate">{txn.order_no}</span>
               <DropPointBadge txn={txn} />
+              <OtherOutletBadge txn={txn} />
               {hasFinding && <AlertTriangle className="w-3.5 h-3.5 text-red-500 flex-shrink-0" />}
               {hasHold && <PauseCircle className="w-3.5 h-3.5 text-amber-500 flex-shrink-0" />}
             </div>

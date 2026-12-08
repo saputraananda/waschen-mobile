@@ -269,7 +269,7 @@ export default function Produksi() {
         setSearching(false);
         setScanNotice({
           title: 'Nota Tidak Ditemukan',
-          message: `Nota "${key}" tidak ditemukan di outlet ini. Bila nota milik outlet lain, pilih outlet tersebut di bagian atas. Pastikan QR/barcode sesuai nota Waschen.`,
+          message: `Nota "${key}" tidak ditemukan di semua outlet. Pastikan QR/barcode sesuai nota Waschen.`,
           variant: 'warning',
         });
         return;

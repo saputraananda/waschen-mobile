@@ -1,4 +1,4 @@
-import { notaSearchPatterns } from '../../utils/notaSearch.js';
+import { notaSearchPatterns, notaSearchWhere } from '../../utils/notaSearch.js';
 import { mainPool, myWaschenPool } from '../../db/pool.js';
 import { loadItemPhotos } from '../../utils/itemPhotos.js';
 import { parseIdList, loadItemGallery, downloadKeptItemPhotos, syncQcPhotosToPos, posPhotoUrl } from '../../utils/qcItemPhotoSync.js';
@@ -156,21 +156,6 @@ const recalcWorkStatus = async (conn, transactionId) => {
 };
 
 /**
- * Cegah aksi lintas outlet: data hanya boleh disentuh oleh karyawan outlet yang sama.
- * Dipakai di endpoint tulis (submitQC, resolveHold) dan baca per-ID.
- * Return true kalau lolos; kalau tidak, response 403 sudah dikirim.
- */
-const assertSameOutlet = (req, res, rowOutletId) => {
-  const mine = Number(req.user?.assignedOutletId) || null;
-  const target = Number(rowOutletId) || null;
-  if (!mine || !target || mine !== target) {
-    res.status(403).json({ success: false, message: 'Data ini milik outlet lain' });
-    return false;
-  }
-  return true;
-};
-
-/**
  * Drop point (mst_outlet.is_drop_point = 1) adalah outlet biasa yang terutama menerima cucian.
  * Item boleh didistribusikan ke cabang lain (d.production_outlet_id terisi): tahap Pencucian dst.
  * dikerjakan cabang tujuan. Item yang TIDAK didistribusikan (production_outlet_id NULL) dikerjakan
@@ -203,6 +188,10 @@ const HOLD_OUTLET_MATCH_SQL = `(? IN (
   CASE WHEN d.production_outlet_id IS NOT NULL THEN d.production_outlet_id END
 ))`;
 
+/** Nama outlet asal nota (badge "nota outlet lain" di hasil cari/scan). */
+const NOTA_OUTLET_JOIN_SQL = 'LEFT JOIN mst_outlet nto ON nto.id = t.outlet_id';
+const NOTA_OUTLET_COLS_SQL = 'nto.name AS outlet_name';
+
 /** Item didistribusikan ke cabang lain untuk produksi/QC. */
 const isDistributed = (row) => row.production_outlet_id != null;
 
@@ -218,6 +207,17 @@ const itemVisibleTo = (row, outletId) => {
   if (Number(row.production_outlet_id) === mine) return true;
   return row.item_work_status === 'Antrean' && Number(row.outlet_id) === mine;
 };
+
+/**
+ * Nota di luar outlet tempat karyawan bertugas: tidak ada itemnya yang masuk antrean outlet ini.
+ * Nota tanpa item produksi memakai outlet nota.
+ */
+const isOtherOutletNota = (txn, items, outletId) => (items.length
+  ? !items.some((d) => itemVisibleTo(d, outletId))
+  : Number(txn.outlet_id) !== Number(outletId));
+
+/** Outlet yang perlu di-refresh setelah item berubah: outlet kerja + outlet nota + cabang tujuan. */
+const outletsToRefresh = (...ids) => [...new Set(ids.map(Number).filter(Boolean))];
 
 const resolveEmployeeName = async (employeeId, fallback) => {
   try {
@@ -328,22 +328,20 @@ export const getList = async (req, res) => {
     let total = 0;
 
     if (search) {
-      // Angka saja = nomor nota / barcode dicocokkan dari digit terakhir (utils/notaSearch.js)
+      // Cari/scan menjangkau nota SEMUA outlet (boleh di-QC; alur item tetap). Nota outlet
+      // sendiri diurutkan lebih dulu; nota outlet lain ditandai is_other_outlet (badge di app).
+      // Hanya nomor nota & nama customer (keputusan user 2026-12-08). Angka saja = digit terakhir
+      // nomor nota harus sama persis (123456 cocok WLBC89123456, tidak WLAB12345677).
       const sp = notaSearchPatterns(search);
-      whereClause = `${EFF_OUTLET_MATCH_SQL} AND (
-        t.order_no = ? OR t.barcode = ? OR CAST(t.id AS CHAR) = ?
-        OR t.order_no LIKE ? OR t.barcode LIKE ?
-        OR c.name LIKE ? OR c.phone LIKE ?
-      )`;
-      params = [outletId, search, search, search, sp.nota, sp.nota, sp.text, sp.phone];
+      const where = notaSearchWhere(sp);
+      whereClause = where.sql;
+      params = [...where.params];
       orderClause = `ORDER BY
-        CASE
-          WHEN t.order_no = ? OR t.barcode = ? OR CAST(t.id AS CHAR) = ? THEN 0
-          ELSE 1
-        END,
+        (t.outlet_id = ?) DESC,
+        (t.order_no = ?) DESC,
         t.order_date DESC
         LIMIT 50`;
-      params.push(search, search, search);
+      params.push(outletId, search);
     } else {
       if (!STAGES.includes(stage)) {
         return res.status(422).json({ success: false, message: 'Tahap tidak valid' });
@@ -382,6 +380,7 @@ export const getList = async (req, res) => {
               t.total_weight_kg, t.total_pcs, t.work_status, t.order_date,
               t.estimated_finished_at, t.special_notes, t.is_delivery, t.delivery_address,
               t.delivery_notes, ${DROP_POINT_COLS_SQL},
+              t.outlet_id, ${NOTA_OUTLET_COLS_SQL},
               c.name AS customer_name, c.phone AS customer_phone,
               c.full_address, c.address, c.block, c.house_number,
               c.sub_district, c.district, c.city, c.postal_code, c.landmark,
@@ -395,6 +394,7 @@ export const getList = async (req, res) => {
        JOIN tr_transaction_detail d ON d.transaction_id = t.id
        LEFT JOIN mst_customer c ON c.id = t.customer_id
        ${DROP_POINT_JOIN_SQL}
+       ${NOTA_OUTLET_JOIN_SQL}
        WHERE ${whereClause}
        ${orderClause}`,
       params
@@ -413,7 +413,7 @@ export const getList = async (req, res) => {
       `SELECT d.id, d.transaction_id, d.service_id, d.service_name, d.qty, d.unit,
               d.item_work_status, d.has_finding, d.finding_note, d.is_on_hold, d.hold_stage,
               d.requires_ironing, d.fulfillment_type, d.brand, d.color, d.material, d.size,
-              d.condition_notes, d.is_cleanox, d.production_outlet_id,
+              d.condition_notes, d.is_cleanox, d.production_outlet_id, t.outlet_id,
               s.category_id,
               cat.code AS category_code
        FROM tr_transaction_detail d
@@ -421,8 +421,8 @@ export const getList = async (req, res) => {
        LEFT JOIN mst_service s ON s.id = d.service_id
        LEFT JOIN mst_service_category cat ON cat.id = s.category_id
        WHERE d.transaction_id IN (?) AND d.is_production = 1
-         AND ${EFF_OUTLET_MATCH_SQL}`,
-      [txnIds, outletId]
+         ${search ? '' : `AND ${EFF_OUTLET_MATCH_SQL}`}`,
+      search ? [txnIds] : [txnIds, outletId]
     );
 
     // Nama pembuat nota ada di DB lain (waschen.mst_employee), jadi query terpisah.
@@ -447,6 +447,7 @@ export const getList = async (req, res) => {
       return {
         ...t,
         cashier_name: cashierNames.get(Number(t.cashier_employee_id)) || null,
+        is_other_outlet: isOtherOutletNota(t, items, outletId) ? 1 : 0,
         // Badge Pickup Delivery: utamakan fulfillment_type item, fallback header is_delivery
         is_delivery: isDeliveryItem || Number(t.is_delivery) === 1 ? 1 : 0,
         has_finding: items.some((d) => Number(d.has_finding) === 1),
@@ -474,10 +475,12 @@ export const getTransactionDetail = async (req, res) => {
     const { id } = req.params;
 
     const [txns] = await myWaschenPool.query(
-      `SELECT t.*, c.name AS customer_name, c.phone AS customer_phone, ${DROP_POINT_COLS_SQL}
+      `SELECT t.*, c.name AS customer_name, c.phone AS customer_phone, ${DROP_POINT_COLS_SQL},
+              ${NOTA_OUTLET_COLS_SQL}
        FROM tr_transaction t
        LEFT JOIN mst_customer c ON c.id = t.customer_id
        ${DROP_POINT_JOIN_SQL}
+       ${NOTA_OUTLET_JOIN_SQL}
        WHERE t.id = ? LIMIT 1`,
       [id]
     );
@@ -495,17 +498,13 @@ export const getTransactionDetail = async (req, res) => {
       [id]
     );
 
-    if (details.some(isDistributed)) {
-      // Nota dengan item yang didistribusikan: tiap outlet hanya melihat item yang dikerjakannya
-      // (aturan sama dengan antrean: item tidak didistribusikan → outlet nota; didistribusikan →
-      // cabang tujuan, plus outlet nota selama masih Antrean).
-      details = details.filter((d) => itemVisibleTo(d, req.user?.assignedOutletId));
-      if (!details.length) {
-        return res.status(403).json({ success: false, message: 'Data ini milik outlet lain' });
-      }
-    } else if (!assertSameOutlet(req, res, txns[0].outlet_id)) {
-      return;
-    }
+    // Nota dengan item yang didistribusikan: outlet yang ikut mengerjakan hanya melihat itemnya
+    // (aturan sama dengan antrean). Nota outlet lain (dibuka dari cari/scan) tampil utuh dan boleh
+    // di-QC — ditandai is_other_outlet untuk badge.
+    const visibleDetails = details.filter((d) => itemVisibleTo(d, req.user?.assignedOutletId));
+    const isOtherOutlet = isOtherOutletNota(txns[0], details, req.user?.assignedOutletId);
+    if (!isOtherOutlet && details.some(isDistributed)) details = visibleDetails;
+    txns[0].is_other_outlet = isOtherOutlet ? 1 : 0;
 
     const detailIds = details.map((d) => d.id);
     let progress = [];
@@ -747,15 +746,11 @@ export const submitQC = async (req, res) => {
     }
     const detail = detailRows[0];
 
-    // Item didistribusikan: QC awal tidak dikunci outlet (staf drop point bisa dari outlet mana pun,
-    // siapa duluan menang); tahap berikutnya hanya oleh cabang tujuan.
-    // Item tidak didistribusikan: semua tahap oleh outlet nota, seperti outlet biasa.
-    const isDistributedItem = isDistributed(detail);
-    const workOutletId = workOutletOf(detail, stage);
-    if (!(isDistributedItem && stage === 'frontliner') && !assertSameOutlet(req, res, workOutletId)) {
-      await cleanupFiles();
-      return;
-    }
+    // QC tidak dikunci outlet: nota outlet lain (ditemukan lewat cari/scan) boleh dikerjakan di
+    // tahap mana pun. Alur item TIDAK berubah (distribusi/outlet nota tetap), tahap berikutnya
+    // tetap muncul di outlet alur semula. Pekerjaan dicatat di outlet tempat karyawan bertugas.
+    const flowOutletId = workOutletOf(detail, stage);
+    const workOutletId = Number(req.user?.assignedOutletId) || flowOutletId;
 
     // Nota "Ambil di Outlet" (mis. dari Smartlink) yang mendadak minta diantar: QC Delivery lewat
     // pencarian otomatis mengubah seluruh nota jadi Delivery (sama seperti ubah pengambilan di POS).
@@ -1159,21 +1154,11 @@ export const submitQC = async (req, res) => {
       [detail.id]
     );
 
-    emitDataChange({
-      domain: 'progress',
-      outletId: workOutletId,
-      employeeId,
-      action: 'qc',
-      meta: { stage, transaction_id: detail.txn_id }
-    });
-    // Item didistribusikan tampil di dua outlet (nota & cabang tujuan): refresh outlet satunya juga
-    const otherOutletId = isDistributedItem
-      ? (Number(workOutletId) === Number(detail.outlet_id) ? detail.production_outlet_id : detail.outlet_id)
-      : null;
-    if (otherOutletId && Number(otherOutletId) !== Number(workOutletId)) {
+    // Refresh outlet kerja + outlet alur item (nota & cabang tujuan bila didistribusikan)
+    for (const outletId of outletsToRefresh(workOutletId, detail.outlet_id, detail.production_outlet_id)) {
       emitDataChange({
         domain: 'progress',
-        outletId: otherOutletId,
+        outletId,
         employeeId,
         action: 'qc',
         meta: { stage, transaction_id: detail.txn_id }
@@ -1319,19 +1304,7 @@ export const resolveHold = async (req, res) => {
       return res.status(404).json({ success: false, message: 'Item tidak ditemukan' });
     }
     const detail = detailRows[0];
-    let holdResolverStage = 'frontliner';
-    if (isDistributed(detail)) {
-      const [holdRows] = await myWaschenPool.query(
-        `SELECT COALESCE(returned_to_stage, stage) AS resolver_stage FROM tr_item_progress
-         WHERE transaction_detail_id = ? AND status IN ('hold','returned') AND hold_resolved_at IS NULL
-         ORDER BY id DESC LIMIT 1`,
-        [detailId]
-      );
-      holdResolverStage = holdRows[0]?.resolver_stage || 'frontliner';
-    }
-    const holdWorkOutletId = workOutletOf(detail, holdResolverStage);
-    const holdByDropPointStand = isDistributed(detail) && holdResolverStage === 'frontliner';
-    if (!holdByDropPointStand && !assertSameOutlet(req, res, holdWorkOutletId)) return;
+    // Konfirmasi hold tidak dikunci outlet (sama dengan QC: nota outlet lain boleh dikerjakan)
     if (Number(detail.is_on_hold) !== 1) {
       return res.status(409).json({ success: false, message: 'Item tidak sedang di-hold' });
     }
@@ -1386,13 +1359,15 @@ export const resolveHold = async (req, res) => {
       [detailId]
     );
 
-    emitDataChange({
-      domain: 'progress',
-      outletId: holdWorkOutletId,
-      employeeId,
-      action: 'resolve_hold',
-      meta: { transaction_id: detail.txn_id }
-    });
+    for (const outletId of outletsToRefresh(req.user?.assignedOutletId, detail.outlet_id, detail.production_outlet_id)) {
+      emitDataChange({
+        domain: 'progress',
+        outletId,
+        employeeId,
+        action: 'resolve_hold',
+        meta: { transaction_id: detail.txn_id }
+      });
+    }
 
     return res.status(200).json({
       success: true,
@@ -1444,22 +1419,13 @@ export const getItemBagHistory = async (req, res) => {
       return res.status(422).json({ success: false, message: 'ID item tidak valid' });
     }
 
+    // Tidak dikunci outlet: form QC nota outlet lain (dari cari/scan) juga butuh riwayat plastik
     const [ownerRows] = await myWaschenPool.query(
-      `SELECT t.outlet_id, d.production_outlet_id FROM tr_transaction_detail d
-       JOIN tr_transaction t ON t.id = d.transaction_id
-       WHERE d.id = ? LIMIT 1`,
+      'SELECT d.id FROM tr_transaction_detail d WHERE d.id = ? LIMIT 1',
       [detailId]
     );
     if (ownerRows.length === 0) {
       return res.status(404).json({ success: false, message: 'Item tidak ditemukan' });
-    }
-    const mineOutlet = Number(req.user?.assignedOutletId) || null;
-    const ownsBagHistory =
-      mineOutlet &&
-      (Number(ownerRows[0].outlet_id) === mineOutlet ||
-        (isDistributed(ownerRows[0]) && Number(ownerRows[0].production_outlet_id) === mineOutlet));
-    if (!ownsBagHistory) {
-      return res.status(403).json({ success: false, message: 'Data ini milik outlet lain' });
     }
 
     const [rows] = await myWaschenPool.query(

@@ -207,14 +207,14 @@ async function bindPosEmployee(req, res) {
       return false;
     }
   }
-  // Staf boleh bekerja di outlet Drop Point yang dipilih di POS (sama seperti aturan POS);
-  // outlet lain tetap terkunci ke mst_role.
+  // Outlet kerja = outlet aktif yang dipilih di POS (backup / drop point), sama seperti header
+  // X-Work-Outlet-Id di app Mobile. Dipakai untuk mencatat di outlet mana QC dikerjakan.
   if (requestedOutletId && requestedOutletId !== outletId) {
-    const [dp] = await myWaschenPool.query(
-      'SELECT id FROM mst_outlet WHERE id = ? AND is_drop_point = 1 LIMIT 1',
+    const [active] = await myWaschenPool.query(
+      'SELECT id FROM mst_outlet WHERE id = ? AND COALESCE(is_active, 0) = 1 LIMIT 1',
       [requestedOutletId]
     );
-    if (dp.length) outletId = requestedOutletId;
+    if (active.length) outletId = requestedOutletId;
   }
   req.user = {
     employee_id: employeeId,

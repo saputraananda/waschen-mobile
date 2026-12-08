@@ -18,6 +18,7 @@ import {
   skipLabel
 } from '../../../utils/notaScan.js';
 import ItemQCSheet from '../../produksi/pages/ItemQCSheet.jsx';
+import OtherOutletBadge from '../../../components/OtherOutletBadge.jsx';
 import TransactionDetailModal from '../../produksi/components/TransactionDetailModal.jsx';
 import BarcodeScannerModal from '../../../components/BarcodeScannerModal.jsx';
 import ConfirmModal, { AlertModal } from '../../../components/ConfirmModal.jsx';
@@ -157,6 +158,7 @@ function DeliveryCard({ txn, tab, onOpen, onItemClick, allowSkip = false }) {
           <div className="min-w-0">
             <div className="flex items-center gap-1.5 flex-wrap">
               <span className="text-[13px] font-black text-slate-800 truncate">{txn.order_no}</span>
+              <OtherOutletBadge txn={txn} />
               <span className={`text-[9px] font-black px-1.5 py-0.5 rounded-full border ${
                 badgeLabel === 'SEDANG DIANTAR'
                   ? 'bg-orange-50 text-orange-700 border-orange-200'
@@ -501,7 +503,7 @@ export default function Delivery() {
         setSearching(false);
         setScanNotice({
           title: 'Nota Tidak Ditemukan',
-          message: `Nota "${key}" tidak ditemukan di outlet ini. Pastikan QR/barcode sesuai.`,
+          message: `Nota "${key}" tidak ditemukan di semua outlet. Pastikan QR/barcode sesuai.`,
           variant: 'warning'
         });
         return;
