@@ -232,6 +232,11 @@ export function SimpleBags({ qc }) {
           Opsional — jumlah plastik & rincian jenis pakaian boleh dikosongkan (dihitung Tim Cuci).
         </p>
       )}
+      {qc.rincianPrefilled && (
+        <p className="mb-2 text-[10.5px] font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-xl px-2.5 py-1.5 leading-snug">
+          Rincian QC Frontliner sebelumnya sudah dimuat — cek & ubah bila perlu.
+        </p>
+      )}
       <div className="flex flex-col gap-2">
         {bags.map((b, i) => {
           const patchBag = (fn) => setBags((prev) => prev.map((x, xi) => (xi === i ? fn(x) : x)));

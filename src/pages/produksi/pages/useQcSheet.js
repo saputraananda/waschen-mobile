@@ -196,6 +196,35 @@ export function useQcSheet({ open, stage, item, txn, onClose, onDone }) {
     return () => { cancelled = true; };
   }, [open, item?.id, stage, kiloan, needKgItems, draftKey]);
 
+  // QC Frontliner ulang (item dikembalikan ke Antrean): isi otomatis plastik & rincian Frontliner sebelumnya
+  const [rincianPrefilled, setRincianPrefilled] = useState(false);
+  useEffect(() => {
+    setRincianPrefilled(false);
+    if (!open || !item?.id || !needBags) return undefined;
+    let cancelled = false;
+    api.get(`/progress/item/${item.id}/bag-history`)
+      .then((res) => {
+        if (cancelled) return;
+        const prevBags = (res.data?.data || []).find((h) => h.stage === 'frontliner')?.bags || [];
+        const prevKg = [...(res.data?.kg_versions || [])].reverse().find((v) => v.stage === 'frontliner')?.items || [];
+        if (!prevBags.length && !prevKg.length) return;
+        const nos = [...new Set([...prevBags.map((b) => Number(b.bag_no) || 1), ...prevKg.map((k) => Number(k.bag_no) || 1)])].sort((a, b) => a - b);
+        setBags(nos.map((no) => {
+          const qty = Number(prevBags.find((b) => (Number(b.bag_no) || 1) === no)?.qty_pcs) || 0;
+          const rows = prevKg.filter((k) => (Number(k.bag_no) || 1) === no);
+          return {
+            bag_no: no,
+            qty_pcs: qty > 0 ? String(qty) : '',
+            kg: Object.fromEntries(rows.filter((k) => k.item_kg_id).map((k) => [k.item_kg_id, String(k.qty_pcs)])),
+            others: rows.filter((k) => !k.item_kg_id).map((k) => ({ name: k.item_name || '', qty: String(k.qty_pcs) }))
+          };
+        }));
+        setRincianPrefilled(true);
+      })
+      .catch(() => { /* tanpa rincian lama: form kosong seperti biasa */ });
+    return () => { cancelled = true; };
+  }, [open, item?.id, needBags]);
+
   useEffect(() => {
     if (!open || !needKgItems || historyLoading) return;
     if (bags.some((b) => Object.values(b.kg || {}).some(Boolean) || (b.others || []).length)) {
@@ -515,6 +544,7 @@ export function useQcSheet({ open, stage, item, txn, onClose, onDone }) {
     lockTemuan,
     autoNote,
     optionalKg,
+    rincianPrefilled,
     showBagHistory,
     returnStageOptions,
     frontlinerTotal,
