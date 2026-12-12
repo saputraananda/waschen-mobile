@@ -53,6 +53,8 @@ export default function Produksi() {
   const [scanNotice, setScanNotice] = useState(null);
   const searchDebounceRef = useRef(null);
   const skipSearchEffectRef = useRef(false);
+  // Nomor urut pencarian: respons lama (ketikan sebelumnya / scan) yang datang belakangan diabaikan
+  const searchSeqRef = useRef(0);
   const [stageSwitchPrompt, setStageSwitchPrompt] = useState(null);
   // QC lompat tahap dari hasil pencarian: konfirmasi dulu sebelum buka lembar QC
   const [skipPrompt, setSkipPrompt] = useState(null);
@@ -184,17 +186,20 @@ export default function Produksi() {
   }, [workOutletId, activeStage, loadData]);
 
   const runSearch = useCallback(async (q) => {
+    const seq = ++searchSeqRef.current;
     setSearching(true);
     setSearchError(null);
     try {
       const res = await api.get('/progress/list', { params: { search: q } });
+      if (seq !== searchSeqRef.current) return;
       setSearchResults(res.data?.data || []);
     } catch (e) {
+      if (seq !== searchSeqRef.current) return;
       if (handleAuthError(e)) return;
       setSearchError(e.response?.data?.message || 'Gagal mencari nota');
       setSearchResults([]);
     } finally {
-      setSearching(false);
+      if (seq === searchSeqRef.current) setSearching(false);
     }
   }, [handleAuthError]);
 
@@ -219,11 +224,16 @@ export default function Produksi() {
     if (searchDebounceRef.current) clearTimeout(searchDebounceRef.current);
     const q = searchQuery.trim();
     if (!q) {
+      searchSeqRef.current += 1; // batalkan respons pencarian yang masih berjalan
       setSearchResults(null);
       setSearchError(null);
       setSearching(false);
       return;
     }
+    // Langsung pindah ke tampilan hasil ("Mencari…") supaya daftar tahap tidak terlihat
+    // seperti hasil pencarian selama menunggu jeda ketik + respons server.
+    setSearching(true);
+    setSearchResults((prev) => prev ?? []);
     searchDebounceRef.current = setTimeout(() => runSearch(q), 400);
     return () => clearTimeout(searchDebounceRef.current);
   }, [searchQuery, runSearch]);
@@ -250,6 +260,7 @@ export default function Produksi() {
     if (!key) return;
 
     if (searchDebounceRef.current) clearTimeout(searchDebounceRef.current);
+    const seq = ++searchSeqRef.current;
     skipSearchEffectRef.current = true;
     setSearchQuery(key);
     setSearching(true);
@@ -261,6 +272,7 @@ export default function Produksi() {
 
     try {
       const res = await api.get('/progress/list', { params: { search: key } });
+      if (seq !== searchSeqRef.current) return;
       const list = res.data?.data || [];
       const txn = pickExactTxn(list, key);
 
@@ -307,6 +319,7 @@ export default function Produksi() {
   }, [activeStage, handleAuthError]);
 
   const clearSearch = () => {
+    searchSeqRef.current += 1;
     setSearchQuery('');
     setSearchResults(null);
     setSearchError(null);
