@@ -1,6 +1,5 @@
 import express from 'express';
 import { requireAuth } from '../../middleware/auth.js';
-import { requireCleanlinessForProgress } from '../../middleware/cleanlinessGate.js';
 import { applyWorkOutlet } from '../../middleware/workOutlet.js';
 import { getWorkOutlets } from '../../controllers/produksi/workOutlet.controller.js';
 import { uploadProduksiPhotos } from '../../middleware/upload.js';
@@ -19,7 +18,6 @@ import {
 const router = express.Router();
 
 router.use(requireAuth);
-router.use(requireCleanlinessForProgress);
 router.use(applyWorkOutlet); // outlet pilihan (karyawan backup)
 
 const uploadProduksiPhotosWithErrorHandling = (req, res, next) => {

@@ -4,7 +4,6 @@ import fs from 'fs';
 import { emitDataChange, getIO } from '../../socket/io.js';
 import { myWaschenPool } from '../../db/pool.js';
 import { uploadProduksiPhotos } from '../../middleware/upload.js';
-import { requireCleanlinessForProgress } from '../../middleware/cleanlinessGate.js';
 import { submitQC, resolveHold } from '../../controllers/produksi/produksi.controller.js';
 import {
   deleteAttendancePhotoFile,
@@ -252,7 +251,7 @@ router.post('/progress-qc', (req, res) => {
     if (!(await bindPosEmployee(req, res))) return;
     // Galeri Foto Item untuk QC dari POS sudah diurus POS (jangan disinkron dua kali)
     req.qcFromPos = true;
-    return requireCleanlinessForProgress(req, res, () => submitQC(req, res));
+    return submitQC(req, res);
   });
 });
 
@@ -264,7 +263,7 @@ router.post('/progress-hold-resolve', async (req, res) => {
   if (!assertRealtimeSecret(req, res)) return;
   if (!(await bindPosEmployee(req, res))) return;
   req.params.detailId = req.body.detailId;
-  return requireCleanlinessForProgress(req, res, () => resolveHold(req, res));
+  return resolveHold(req, res);
 });
 
 export default router;

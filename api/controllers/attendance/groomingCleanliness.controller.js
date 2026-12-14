@@ -252,81 +252,12 @@ export const getGroomingCleanliness = async (req, res) => {
  * GET /api/attendance/progress-gate
  */
 export const getProgressGate = async (req, res) => {
-  try {
-    const employeeId = req.user.employee_id;
-    const workDate = await getWorkDateNow();
-    const roleRow = await getEmployeeRole(employeeId);
-    const role = roleRow?.role || null;
-
-    // Foto kebersihan disimpan memakai tr_attendance.outlet_id (bisa outlet lain
-    // bila karyawan absen di outlet pengganti). Gate harus memakai outlet yang
-    // sama, kalau tidak foto tersimpan di outlet A tapi dicek di outlet B.
-    let attendanceOutletId = null;
-    try {
-      const [attRows] = await myWaschenPool.query(
-        'SELECT outlet_id FROM tr_attendance WHERE employee_id = ? AND work_date = ? LIMIT 1',
-        [employeeId, workDate]
-      );
-      attendanceOutletId = attRows[0]?.outlet_id || null;
-    } catch (_) { /* tabel absensi opsional */ }
-
-    const outletId = attendanceOutletId || req.user.assignedOutletId || roleRow?.outlet_id || null;
-
-    if (!requiresCleanliness(role)) {
-      return res.json({
-        success: true,
-        data: { required: false, unlocked: true, photoCount: 0, role, outletId, workDate, message: null }
-      });
-    }
-
-    if (!outletId) {
-      return res.json({
-        success: true,
-        data: {
-          required: true,
-          unlocked: false,
-          photoCount: 0,
-          role,
-          outletId: null,
-          workDate,
-          message: 'Outlet belum ditetapkan. Absensi & foto kebersihan diperlukan.'
-        }
-      });
-    }
-
-    const [cnt] = await myWaschenPool.query(
-      `SELECT COUNT(*) AS n FROM tr_attendance_cleanliness_photo
-       WHERE outlet_id = ? AND role_code = ? AND work_date = ?`,
-      [outletId, role, workDate]
-    );
-    const photoCount = Number(cnt[0]?.n || 0);
-    const unlocked = photoCount >= 1;
-
-    return res.json({
-      success: true,
-      data: {
-        required: true,
-        unlocked,
-        photoCount,
-        role,
-        outletId,
-        workDate,
-        areaLabel: cleanlinessAreaLabel(role),
-        message: unlocked
-          ? null
-          : `Upload foto kebersihan (${cleanlinessAreaLabel(role)}) dulu sebelum Update Progress.`
-      }
-    });
-  } catch (error) {
-    console.error('getProgressGate error:', error);
-    if (error.code === 'ER_NO_SUCH_TABLE') {
-      return res.json({
-        success: true,
-        data: { required: false, unlocked: true, photoCount: 0, message: null, schemaMissing: true }
-      });
-    }
-    return res.status(500).json({ success: false, message: 'Gagal cek progress gate', error: error.message });
-  }
+  // Keputusan user 2026-12-14: Update Progres (Waschen Mobile & QC dari POS) TIDAK lagi mensyaratkan
+  // absensi + foto kebersihan. Endpoint dipertahankan agar aplikasi versi lama (PWA ter-cache) tetap terbuka.
+  return res.json({
+    success: true,
+    data: { required: false, unlocked: true, photoCount: 0, message: null }
+  });
 };
 
 /**
