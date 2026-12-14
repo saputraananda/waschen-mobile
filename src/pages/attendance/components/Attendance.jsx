@@ -211,6 +211,7 @@ export default function Attendance() {
   // Grooming wajib (Frontliner / Delivery) yang belum lengkap setelah jam kunci
   // harus diberi alasan sebelum absen pulang.
   const groomingBlocksCheckout = !!(
+    !todayData?.allowOutWithoutIn &&
     gcData?.grooming?.required &&
     gcData.grooming.pastLock &&
     gcData.grooming.status !== 'lengkap' &&
@@ -919,6 +920,9 @@ export default function Attendance() {
   const clockInTime = record?.check_in_time ? formatTime(record.check_in_time) : null;
   const clockOutTime = record?.check_out_time ? formatTime(record.check_out_time) : null;
   const hasIn = !!record?.check_in_time;
+  // Tanggal khusus (mis. 14 Des, server pindah): absen pulang boleh tanpa absen masuk.
+  const allowOutWithoutIn = !!todayData?.allowOutWithoutIn;
+  const canOut = hasIn || allowOutWithoutIn;
   const hasOut = !!record?.check_out_time;
   const checkInPhotoUrl = getPhotoUrl(record, 'in');
   const checkOutPhotoUrl = getPhotoUrl(record, 'out');
@@ -1268,12 +1272,12 @@ export default function Attendance() {
                             <button
                               type="button"
                               onClick={() => handlePunch('out')}
-                              disabled={!hasIn || openingCamera || cameraOpen || !canPunch || groomingBlocksCheckout}
-                              className={`w-full h-[34px] rounded-[10px] text-[11px] font-bold text-white flex items-center justify-center gap-1.5 transition active:scale-[.96] disabled:opacity-40 disabled:cursor-not-allowed ${hasIn ? 'bg-rose-600 hover:bg-rose-700' : 'bg-slate-300'}`}
+                              disabled={!canOut || openingCamera || cameraOpen || !canPunch || groomingBlocksCheckout}
+                              className={`w-full h-[34px] rounded-[10px] text-[11px] font-bold text-white flex items-center justify-center gap-1.5 transition active:scale-[.96] disabled:opacity-40 disabled:cursor-not-allowed ${canOut ? 'bg-rose-600 hover:bg-rose-700' : 'bg-slate-300'}`}
                             >
                               {openingCamera
                                 ? <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                                : !hasIn
+                                : !canOut
                                   ? 'Belum Masuk'
                                   : groomingBlocksCheckout
                                     ? 'Isi Alasan Dulu'

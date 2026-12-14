@@ -78,9 +78,9 @@ define(['./workbox-7e5eb42b'], (function (workbox) { 'use strict';
    */
   workbox.precacheAndRoute([{
     "url": "index.html",
-    "revision": "e5bd1ad7cf2eb14203128ec0532dcae3"
+    "revision": "81a9a890c4154f4cd97b0c144a2066ce"
   }, {
-    "url": "assets/WorkOutletPicker-Cjb8MeEY.js",
+    "url": "assets/WorkOutletPicker-BlooZdS7.js",
     "revision": null
   }, {
     "url": "assets/wib-CeU2UH6I.js",
@@ -92,10 +92,10 @@ define(['./workbox-7e5eb42b'], (function (workbox) { 'use strict';
     "url": "assets/vendor-BUOIucNs.js",
     "revision": null
   }, {
-    "url": "assets/TrainingDetail-BLyoY9Sq.js",
+    "url": "assets/TrainingDetail-DKYT0KE_.js",
     "revision": null
   }, {
-    "url": "assets/TestPage-DDp0NlUY.js",
+    "url": "assets/TestPage-3Y2m-G83.js",
     "revision": null
   }, {
     "url": "assets/ScoreButtons-CidBMMBA.js",
@@ -104,91 +104,91 @@ define(['./workbox-7e5eb42b'], (function (workbox) { 'use strict';
     "url": "assets/scanner-ca9zSWah.js",
     "revision": null
   }, {
-    "url": "assets/Sales-S15k4gFZ.js",
+    "url": "assets/Sales-DusgHOKn.js",
     "revision": null
   }, {
     "url": "assets/react-vendor-CqaKXY98.js",
     "revision": null
   }, {
-    "url": "assets/Progress-dMYA6pAS.js",
+    "url": "assets/Progress-W0ptQaMa.js",
     "revision": null
   }, {
-    "url": "assets/PeriodPicker-BFddqyGH.js",
+    "url": "assets/PeriodPicker-Cv0yFxDa.js",
     "revision": null
   }, {
-    "url": "assets/OjtObserve-C3UUCP0J.js",
+    "url": "assets/OjtObserve-C4kuMBGD.js",
     "revision": null
   }, {
-    "url": "assets/MentorScore-DKNoylvy.js",
+    "url": "assets/MentorScore-BDaA0q2K.js",
     "revision": null
   }, {
-    "url": "assets/MentorBatch-DdzJhxSf.js",
+    "url": "assets/MentorBatch-CinULsRS.js",
     "revision": null
   }, {
-    "url": "assets/index-_w5JF8dx.js",
+    "url": "assets/index-xR7khKIT.js",
     "revision": null
   }, {
-    "url": "assets/index-jVs08U9N.js",
+    "url": "assets/index-taz9qPHM.js",
     "revision": null
   }, {
-    "url": "assets/index-Fye76jBq.js",
+    "url": "assets/index-qj0ENEDJ.js",
     "revision": null
   }, {
-    "url": "assets/index-DMJtwsVh.js",
+    "url": "assets/index-OR53DQIU.js",
     "revision": null
   }, {
-    "url": "assets/index-DjsyXn9G.js",
+    "url": "assets/index-o0rnITl0.js",
     "revision": null
   }, {
-    "url": "assets/index-CvKWUyg2.js",
+    "url": "assets/index-DupctjAW.js",
     "revision": null
   }, {
-    "url": "assets/index-CrTDYSnN.js",
+    "url": "assets/index-DcD-csqE.js",
     "revision": null
   }, {
-    "url": "assets/index-CNlxbP-u.js",
+    "url": "assets/index-CuZg4GeY.js",
     "revision": null
   }, {
-    "url": "assets/index-CiAxDLsx.js",
+    "url": "assets/index-CmjFwu-a.js",
     "revision": null
   }, {
-    "url": "assets/index-ChJ_Xji_.js",
+    "url": "assets/index-CaPUhuYP.js",
     "revision": null
   }, {
-    "url": "assets/index-CcpYghEg.js",
-    "revision": null
-  }, {
-    "url": "assets/index-BYx1dZzU.js",
+    "url": "assets/index-BsHg4Cu3.js",
     "revision": null
   }, {
     "url": "assets/index-BLIj7mDJ.css",
     "revision": null
   }, {
-    "url": "assets/index-BGYHZJIB.js",
+    "url": "assets/index-BHTHijVp.js",
     "revision": null
   }, {
-    "url": "assets/index-1rZ_cGSl.js",
+    "url": "assets/index-3gn1TehA.js",
+    "revision": null
+  }, {
+    "url": "assets/index-3F48lxWf.js",
     "revision": null
   }, {
     "url": "assets/icons-Bn-MMIPU.js",
     "revision": null
   }, {
-    "url": "assets/FeedbackPage-CnyhM8hQ.js",
+    "url": "assets/FeedbackPage-DVUeTvD6.js",
     "revision": null
   }, {
-    "url": "assets/Employee-D_QAaCRK.js",
+    "url": "assets/Employee-D1x00VLW.js",
     "revision": null
   }, {
-    "url": "assets/EditProfile-CqcwJMEM.js",
+    "url": "assets/EditProfile-3QkwejaK.js",
     "revision": null
   }, {
-    "url": "assets/CameraCaptureModal-Dnxvga0d.js",
+    "url": "assets/CameraCaptureModal-Ckzz3tXF.js",
     "revision": null
   }, {
-    "url": "assets/BarcodeScannerModal-1BvTnjkP.js",
+    "url": "assets/BarcodeScannerModal-D1_X8psx.js",
     "revision": null
   }, {
-    "url": "assets/AnswerReview-CYzuH692.js",
+    "url": "assets/AnswerReview-B9a0rlel.js",
     "revision": null
   }, {
     "url": "assets/academyShared-VRSI7PAX.js",

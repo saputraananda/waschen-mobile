@@ -18,6 +18,13 @@ import {
 } from '../../utils/timeMaster.js';
 
 const MAX_DIST_M = 1000;
+/**
+ * Tanggal kerja yang boleh absen pulang TANPA absen masuk (keputusan user 2026-12-14:
+ * server Biznet down pagi itu, absen masuk tercatat di server lama / tidak sempat).
+ * Grooming juga tidak mengunci absen pulang di tanggal ini.
+ */
+const CHECKOUT_WITHOUT_CHECKIN_DATES = new Set(['2026-12-14']);
+const allowsCheckoutWithoutCheckin = (workDate) => CHECKOUT_WITHOUT_CHECKIN_DATES.has(String(workDate || '').slice(0, 10));
 const SKIP_GPS_EMPLOYEE_IDS = new Set([165, 163]);
 /** >= 5 km dari semua titik absen: absen tetap diterima, foto wajib bertuliskan Diluar Jangkauan. */
 const OUT_OF_RANGE_M = 5000;
@@ -401,7 +408,8 @@ export const getTodayAttendance = async (req, res) => {
         assignedOutlet,
         maxDistanceM: MAX_DIST_M,
         shift,
-        notePending
+        notePending,
+        allowOutWithoutIn: allowsCheckoutWithoutCheckin(workDate)
       }
     });
   } catch (error) {
@@ -623,16 +631,32 @@ export const punchSelfie = async (req, res) => {
       return res.status(200).json({ success: true, message: 'Absen masuk berhasil dicatat.' });
     }
 
-    if (rows.length === 0 || !rows[0].check_in_time) {
+    const outWithoutIn = allowsCheckoutWithoutCheckin(workDate);
+    if (!outWithoutIn && (rows.length === 0 || !rows[0].check_in_time)) {
       await cleanupUpload();
       return res.status(400).json({ success: false, message: 'Anda belum absen masuk hari ini.' });
     }
-    if (rows[0].check_out_time) {
+    if (rows[0]?.check_out_time) {
       await cleanupUpload();
       return res.status(400).json({ success: false, message: 'Anda sudah absen keluar hari ini.' });
     }
 
-    const groomingGate = await checkGroomingGateForCheckout(rows[0], employeeRole);
+    // Tanggal khusus: belum ada baris absensi → buat baris hanya berisi absen pulang
+    // (check_in_time NULL; absen masuk dari server lama bisa diisi menyusul).
+    if (rows.length === 0) {
+      await myWaschenPool.query(
+        `INSERT INTO tr_attendance
+         (user_id, employee_id, outlet_id, work_date, check_out_time, check_out_lat, check_out_lng,
+          check_out_photo_path, check_out_photo_name, grooming_status)
+         VALUES (?, ?, ?, ?, NOW(), ?, ?, ?, ?, ?)`,
+        [userId, employeeId, outletId, workDate, saveLat, saveLng, photo_path, photo_name, groomingStatus]
+      );
+      emitDataChange({ domain: 'attendance', outletId, employeeId, action: 'check_out' });
+      emitDataChange({ domain: 'history', employeeId, action: 'check_out' });
+      return res.status(200).json({ success: true, message: 'Absen keluar berhasil dicatat.' });
+    }
+
+    const groomingGate = outWithoutIn ? { ok: true } : await checkGroomingGateForCheckout(rows[0], employeeRole);
     if (!groomingGate.ok) {
       await cleanupUpload();
       return res.status(422).json({ success: false, message: groomingGate.message, code: 'GROOMING_REASON_REQUIRED' });
