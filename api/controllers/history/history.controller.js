@@ -43,6 +43,12 @@ const dayOffLabel = (status, row = null) => {
 };
 
 /** Tanggal pengajuan rules: "20", range "18-22", atau custom "1,3,5" → [hari] urut unik ([] kalau tidak valid). */
+// Tanggal yang dikunci: karyawan tidak bisa mengajukan libur (hardcode sementara).
+// Samakan dengan BLOCKED_DAY_OFF_DATES di src/pages/history/components/History.jsx
+const BLOCKED_DAY_OFF_DATES = {
+  '2027-01-01': 'Tanggal 1 Januari 2027 tidak bisa diajukan libur. Semua karyawan wajib masuk di hari tersebut.',
+};
+
 export function parseOpenDays(spec) {
   const days = new Set();
   for (const part of String(spec ?? '').replace(/\s+/g, '').split(',').filter(Boolean)) {
@@ -403,6 +409,9 @@ export const requestDayOff = async (req, res) => {
 
     if (!offDate || !reasonTrim) {
       return res.status(422).json({ success: false, message: 'Tanggal dan alasan libur wajib diisi' });
+    }
+    if (BLOCKED_DAY_OFF_DATES[offDate]) {
+      return res.status(422).json({ success: false, message: BLOCKED_DAY_OFF_DATES[offDate] });
     }
 
     const d = new Date(`${offDate}T12:00:00+07:00`);

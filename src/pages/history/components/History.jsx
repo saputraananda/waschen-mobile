@@ -11,6 +11,7 @@ import useSoftRefresh from '../../../hooks/useSoftRefresh.js';
 import formatName from '../../../utils/FormatName.js';
 import DataUpdatedModal from '../../../components/DataUpdatedModal.jsx';
 import {
+  Lock,
   Calendar,
   Clock,
   ChevronLeft,
@@ -27,6 +28,12 @@ import {
   RefreshCw
 } from 'lucide-react';
 import { todayWibISO } from '../../../utils/wib.js';
+
+// Tanggal yang dikunci: karyawan tidak bisa mengajukan libur (hardcode sementara).
+// Samakan dengan BLOCKED_DAY_OFF_DATES di api/controllers/history/history.controller.js
+const BLOCKED_DAY_OFF_DATES = {
+  '2027-01-01': 'Tanggal 1 Januari 2027 tidak bisa diajukan libur. Semua karyawan wajib masuk di hari tersebut.',
+};
 
 const api = axios.create({ baseURL: '/api', timeout: 45000 });
 api.interceptors.request.use((config) => {
@@ -243,6 +250,7 @@ export default function History() {
   const [stats, setStats] = useState({ hadir: 0, izin: 0, sakit: 0, cuti: 0, libur: 0, pengajuan_libur: 0, tidak_masuk: 0 });
   const [policy, setPolicy] = useState({ max_days_per_month: 4, request_open_day: 20 });
   const [dayOffList, setDayOffList] = useState([]);
+  const [blockedMsg, setBlockedMsg] = useState('');
   const [backupList, setBackupList] = useState([]);
   const [outletBoard, setOutletBoard] = useState(null);
   const [isLeader, setIsLeader] = useState(false);
@@ -489,6 +497,7 @@ export default function History() {
     selectedKey &&
     selectedKey >= requestWindow.start &&
     selectedKey <= requestWindow.end &&
+    !BLOCKED_DAY_OFF_DATES[selectedKey] &&
     !selectedRecord &&
     !loading
   );
@@ -560,6 +569,7 @@ export default function History() {
 
         <div className="w-full relative">
           <AlertModal message={error} onClose={() => setError('')} />
+          <AlertModal title="Tidak Bisa Libur" variant="warning" message={blockedMsg} onClose={() => setBlockedMsg('')} />
           {createPortal(
             <ConfirmModal
               isOpen={!!cancelTarget}
@@ -653,13 +663,20 @@ export default function History() {
                     const today = key === todayKey;
                     const marked = highlightedDates.has(key);
                     const dotColor = marked ? '' : (rec?.dot || '');
+                    const blocked = !!BLOCKED_DAY_OFF_DATES[key];
 
                     return (
                       <button
                         key={key}
-                        onClick={() => setSelectedDate(isSelected ? null : key)}
-                        className={`flex flex-col items-center justify-center rounded-[14px] py-2 gap-0.5 transition-all duration-150 active:scale-90 ${
-                          marked
+                        onClick={() => {
+                          if (blocked && !rec && !marked) { setBlockedMsg(BLOCKED_DAY_OFF_DATES[key]); return; }
+                          setSelectedDate(isSelected ? null : key);
+                        }}
+                        title={blocked ? 'Tidak bisa libur di tanggal ini' : undefined}
+                        className={`relative flex flex-col items-center justify-center rounded-[14px] py-2 gap-0.5 transition-all duration-150 active:scale-90 ${
+                          blocked && !isSelected && !marked
+                            ? 'bg-rose-50 text-rose-300'
+                            : marked
                             ? isSelected ? 'scale-[1.08]' : ''
                             : isSelected
                               ? 'bg-[#5f1340] text-white scale-[1.08] shadow-md shadow-[#5f1340]/25'
@@ -677,8 +694,9 @@ export default function History() {
                                 ? 'text-[#5f1340]'
                                 : 'text-slate-800'
                         }`}>
-                          {Number(key.slice(8, 10))}
+                          <span className={blocked && !isSelected && !marked ? 'text-rose-300 line-through' : ''}>{Number(key.slice(8, 10))}</span>
                         </span>
+                        {blocked && <Lock className={`absolute top-1 right-1.5 w-2.5 h-2.5 ${isSelected ? 'text-white/80' : 'text-rose-400'}`} />}
                         {dotColor && <span className={`w-1.5 h-1.5 rounded-full ${isSelected ? 'bg-white' : dotColor}`} />}
                         {!dotColor && <span className="w-1.5 h-1.5 rounded-full bg-transparent" />}
                       </button>
@@ -796,6 +814,10 @@ export default function History() {
                     >
                       <Palmtree className="w-4 h-4" /> Permintaan Libur
                     </button>
+                  ) : BLOCKED_DAY_OFF_DATES[selectedKey] ? (
+                    <p className="text-[11px] text-rose-600 font-bold text-center mb-3 flex items-center justify-center gap-1.5">
+                      <Lock className="w-3 h-3" /> Tanggal ini dikunci, tidak bisa diajukan libur.
+                    </p>
                   ) : (
                     <p className="text-[11px] text-slate-400 font-bold text-center mb-3">
                       {requestWindow
