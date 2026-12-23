@@ -33,12 +33,25 @@ function cutoffRangeOf(ym) {
     dateTo: `${Math.floor(ym / 100)}-${pad(ym % 100)}-25`,
   };
 }
+/** Periode cutoff sejak nota pertama outlet s/d periode berjalan. */
+export async function availablePeriodsFor(outletId) {
+  const [[first]] = await myWaschenPool.query(
+    "SELECT DATE_FORMAT(MIN(order_date), '%Y-%m-%d') AS first_day FROM tr_transaction WHERE outlet_id = ?", [outletId]
+  );
+  const out = [];
+  if (!first?.first_day) return out;
+  const endYm = cutoffYmOf(todayWib());
+  for (let ym = cutoffYmOf(first.first_day); ym <= endYm; ym = addMonths(ym, 1)) {
+    out.push({ year: Math.floor(ym / 100), month: ym % 100 });
+  }
+  return out;
+}
 const cutoffDays = (ym) => {
   const r = cutoffRangeOf(ym);
   return daysBetween(r.dateFrom, r.dateTo) + 1;
 };
 
-/** GET /api/leader/sales?startDate&endDate&withDeposit=1 */
+/** GET /api/leader/sales?startDate&endDate&withDeposit=1&method=tunai|non_tunai (kosong = semua) */
 export const getSales = async (req, res) => {
   try {
     const { outletId } = req.leader;
@@ -52,16 +65,20 @@ export const getSales = async (req, res) => {
     const dateTo = startDate && endDate ? endDate : def.dateTo;
     const withDeposit = !['0', 'false', 'no'].includes(String(req.query.withDeposit ?? '1').toLowerCase());
     const lastDay = dateTo < today ? dateTo : today; // "s.d hari ini"
+    const method = ['tunai', 'non_tunai'].includes(req.query.method) ? req.query.method : '';
 
     const from = `${dateFrom} 00:00:00`;
     const to = `${dateTo} 23:59:59`;
     const GROSS = revenueAmountSql(withDeposit);
     const AMT = `(${GROSS} * ${WASCHEN_SHARE('t')})`;
-    const fromSql = `FROM (${REVENUE_PAYMENTS_SQL}) rp JOIN tr_transaction t ON t.id = rp.transaction_id
+    const baseSql = `FROM (${REVENUE_PAYMENTS_SQL}) rp JOIN tr_transaction t ON t.id = rp.transaction_id
                      WHERE t.is_delete_requested = 0 AND t.outlet_id = ?`;
-    const params = [...revenuePaymentParams(from, to), outletId];
+    const baseParams = [...revenuePaymentParams(from, to), outletId];
+    // Filter Tunai / Non Tunai (per baris pembayaran, jadi split payment ikut terpisah)
+    const fromSql = method ? `${baseSql} AND ${method === 'tunai' ? '' : 'NOT '}${TUNAI_SQL('rp.method')}` : baseSql;
+    const params = baseParams;
 
-    const [[[s]], [dailyRows], [[outlet]], [[first]], targets, topups] = await Promise.all([
+    const [[[s]], [dailyRows], [[outlet]], availablePeriods, targets, allTopups, [methodRows]] = await Promise.all([
       myWaschenPool.query(
         `SELECT COUNT(DISTINCT rp.transaction_id) AS nota_count,
                 COALESCE(SUM(${AMT}), 0) AS revenue,
@@ -78,10 +95,25 @@ export const getSales = async (req, res) => {
         params
       ),
       myWaschenPool.query('SELECT id, name, full_name FROM mst_outlet WHERE id = ?', [outletId]),
-      myWaschenPool.query("SELECT DATE_FORMAT(MIN(order_date), '%Y-%m-%d') AS first_day FROM tr_transaction WHERE outlet_id = ?", [outletId]),
+      availablePeriodsFor(outletId),
       loadOutletTargets(outletId, cutoffYmOf(dateTo)),
       withDeposit ? loadTopupRows(from, to, outletId) : Promise.resolve([]),
+      myWaschenPool.query(
+        `SELECT ${TUNAI_SQL('rp.method')} AS is_tunai, COALESCE(SUM(${AMT}), 0) AS amount
+         ${baseSql} GROUP BY is_tunai`,
+        baseParams
+      ),
     ]);
+    const topups = method ? allTopups.filter((t) => isTunai(t.method) === (method === 'tunai')) : allTopups;
+
+    // Nominal Tunai & Non Tunai periode ini (nota + top up), tidak ikut filter
+    const split = { tunai: 0, non_tunai: 0 };
+    methodRows.forEach((r) => { split[Number(r.is_tunai) ? 'tunai' : 'non_tunai'] += Number(r.amount) || 0; });
+    allTopups.forEach((t) => { split[isTunai(t.method) ? 'tunai' : 'non_tunai'] += t.amount; });
+    const methods = [
+      { key: 'tunai', label: 'Tunai', amount: Math.round(split.tunai) },
+      { key: 'non_tunai', label: 'Non Tunai', amount: Math.round(split.non_tunai) },
+    ];
 
     const topupDaily = new Map();
     let topupTotal = 0;
@@ -120,14 +152,6 @@ export const getSales = async (req, res) => {
     const tunai = (Number(s?.tunai) || 0) + topupTunai;
     const todayRow = trend.find((d) => d.date === lastDay);
 
-    // Pilihan periode: sejak nota pertama outlet s/d periode berjalan
-    const availablePeriods = [];
-    if (first?.first_day) {
-      const startYm = cutoffYmOf(first.first_day);
-      for (let ym = startYm; ym <= cutoffYmOf(today); ym = addMonths(ym, 1)) {
-        availablePeriods.push({ year: Math.floor(ym / 100), month: ym % 100 });
-      }
-    }
 
     res.json({
       success: true,
@@ -151,7 +175,7 @@ export const getSales = async (req, res) => {
         has_target: targetPeriod > 0,
       },
       trend,
-      meta: { dateFrom, dateTo, today, lastDay, withDeposit, availablePeriods },
+      meta: { dateFrom, dateTo, today, lastDay, withDeposit, method: method || null, methods, availablePeriods },
     });
   } catch (err) {
     console.error('[leader.getSales]', err);

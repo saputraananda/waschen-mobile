@@ -71,6 +71,9 @@ export default function LeaderSales() {
   const [error, setError] = useState(null);
   const [tab, setTab] = useState('sales');
   const [reloadKey, setReloadKey] = useState(0);
+  const [method, setMethod] = useState('');
+  // Daftar metode periode ini (dari respons tanpa filter metode) — tetap ada saat satu metode dipilih.
+  const [methods, setMethods] = useState([]);
 
   useEffect(() => { setPageTitle('Sales & Piutang'); }, [tab]);
 
@@ -79,15 +82,16 @@ export default function LeaderSales() {
     setError(null);
     try {
       const r = await leaderApi.get('/sales', {
-        params: { startDate: period.startDate, endDate: period.endDate, withDeposit: 1 },
+        params: { startDate: period.startDate, endDate: period.endDate, withDeposit: 1, method: method || undefined },
       });
       setData(r.data);
+      if (r.data?.meta?.methods) setMethods(r.data.meta.methods);
       if (r.data?.meta?.availablePeriods) setAvailablePeriods(r.data.meta.availablePeriods);
     } catch (e) {
       setError(e.response?.data?.message || 'Gagal memuat data penjualan.');
       setData(null);
     } finally { setLoading(false); setRefreshing(false); }
-  }, [period.startDate, period.endDate]);
+  }, [period.startDate, period.endDate, method]);
 
   useEffect(() => { load(); }, [load]);
 
@@ -119,6 +123,12 @@ export default function LeaderSales() {
       <div className="mx-4 mt-3 relative z-20 bg-white rounded-[24px] shadow-[0_8px_32px_rgba(0,0,0,0.06)] border border-slate-100 p-4">
         <PeriodPicker month={month} year={year} availablePeriods={availablePeriods} startDate={period.startDate} endDate={period.endDate}
           onChange={(m, y) => { setMonth(m); setYear(y); }} noMargin />
+        <select value={method} onChange={(e) => setMethod(e.target.value)}
+          className="mt-2 w-full text-[12px] font-bold text-slate-700 bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-2 outline-none">
+          <option value="">Semua metode bayar</option>
+          <option value="tunai">Tunai</option>
+          <option value="non_tunai">Non Tunai</option>
+        </select>
         {data?.meta && (
           <p className="text-[10.5px] font-semibold text-slate-400 mt-1.5">
             Data s/d {fmtShort(data.meta.lastDay)}{lastIsToday ? ' (hari ini, masih berjalan)' : ''}
@@ -144,7 +154,9 @@ export default function LeaderSales() {
         {!loading && sm && (
           <>
             <div className="bg-white rounded-[22px] border border-slate-100 p-4 shadow-[0_2px_10px_rgba(0,0,0,0.03)]">
-              <p className="text-[10px] font-extrabold uppercase tracking-wider text-slate-400">{data.outlet?.name}</p>
+              <p className="text-[10px] font-extrabold uppercase tracking-wider text-slate-400">
+                {data.outlet?.name}{method && <span className="text-[#5f1340]"> · {method === 'tunai' ? 'Tunai' : 'Non Tunai'}</span>}
+              </p>
               <p className="text-[24px] font-black text-slate-800 leading-tight mt-1">{rp(actual)}</p>
               <p className="text-[11px] font-semibold text-slate-400">
                 {sm.has_target ? `dari target ${rp(target)}` : 'Target belum diatur di Master Outlet'} · {sm.nota_count} nota
@@ -166,6 +178,23 @@ export default function LeaderSales() {
               <Card label={gapUp ? 'Lebih' : 'Kurang'} value={rp(Math.abs(gap))} tone={gapUp ? 'emerald' : 'rose'} />
               <Card label="Top Up Deposit" value={rp(sm.topup)} sub={`${sm.topup_count} transaksi`} tone="amber" />
             </div>
+
+            {!method && methods.length > 0 && (
+              <div className="bg-white rounded-[22px] border border-slate-100 p-4 shadow-[0_2px_10px_rgba(0,0,0,0.03)]">
+                <h4 className="text-[12.5px] font-black text-slate-800 mb-2">Tunai & Non Tunai</h4>
+                <div className="divide-y divide-slate-50">
+                  {methods.map((m) => (
+                    <button key={m.key} type="button" onClick={() => setMethod(m.key)}
+                      className="w-full flex items-center justify-between gap-3 py-2 text-left active:bg-slate-50">
+                      <span className="text-[12px] font-bold text-slate-600 truncate">{m.label}</span>
+                      <span className="text-[12px] font-black text-slate-800 tabular-nums whitespace-nowrap">
+                        {rp(m.amount)} <span className="text-[10px] font-semibold text-slate-400">{pct(actual ? (m.amount / actual) * 100 : 0)}</span>
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
 
             <div className="bg-white rounded-[22px] border border-slate-100 p-4 shadow-[0_2px_10px_rgba(0,0,0,0.03)]">
               <div className="flex items-center justify-between mb-2">

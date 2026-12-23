@@ -4,18 +4,26 @@
 // piutang = sisa tagihan (grand_total − paid_amount) nota Outstanding / DP yang tidak diajukan hapus,
 // semua periode. Outlet dikunci ke outlet leader di server; daftar digabung per customer.
 import { myWaschenPool } from '../../db/pool.js';
+import { availablePeriodsFor } from './sales.controller.js';
+
+const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
 const PAGE_SIZES = [25, 50, 100];
 const todayWib = () => new Date(Date.now() + 7 * 3600 * 1000).toISOString().slice(0, 10);
 
-/** GET /api/leader/receivable?page&pageSize&search&status=Outstanding|DP&pickup=taken|not_taken */
+/** GET /api/leader/receivable?page&pageSize&search&status=Outstanding|DP&pickup=taken|not_taken&startDate&endDate
+ *  startDate/endDate (opsional) = hanya nota yang dibuat di periode itu; kosong = semua periode. */
 export const getReceivable = async (req, res) => {
   try {
     const { outletId } = req.leader;
     const today = todayWib();
     const remaining = 'GREATEST(t.grand_total - t.paid_amount, 0)';
+    const { startDate, endDate } = req.query;
+    const byPeriod = DATE_RE.test(startDate || '') && DATE_RE.test(endDate || '');
+    const periodSql = byPeriod ? 'AND t.order_date >= ? AND t.order_date <= ?' : '';
+    const periodParams = byPeriod ? [`${startDate} 00:00:00`, `${endDate} 23:59:59`] : [];
 
-    const [[[outlet]], [rows]] = await Promise.all([
+    const [[[outlet]], [rows], availablePeriods] = await Promise.all([
       myWaschenPool.query('SELECT name, full_name FROM mst_outlet WHERE id = ?', [outletId]),
       myWaschenPool.query(
         `SELECT t.id, t.order_no, t.payment_status, t.customer_id, t.picked_up_at,
@@ -26,9 +34,11 @@ export const getReceivable = async (req, res) => {
          WHERE t.outlet_id = ?
            AND t.is_delete_requested = 0
            AND t.payment_status IN ('Outstanding','DP')
-           AND ${remaining} > 0`,
-        [today, outletId]
+           AND ${remaining} > 0
+           ${periodSql}`,
+        [today, outletId, ...periodParams]
       ),
+      availablePeriodsFor(outletId),
     ]);
 
     const all = rows.map((r) => ({
@@ -89,7 +99,10 @@ export const getReceivable = async (req, res) => {
       summary,
       rows: customers.slice((page - 1) * pageSize, page * pageSize).map(({ order_nos, ...r }) => r),
       pagination: { page, pageSize, total: customers.length, totalPages },
-      meta: { outlet: outlet?.full_name || outlet?.name || `Outlet #${outletId}`, today },
+      meta: {
+        outlet: outlet?.full_name || outlet?.name || `Outlet #${outletId}`, today,
+        startDate: byPeriod ? startDate : null, endDate: byPeriod ? endDate : null, availablePeriods,
+      },
     });
   } catch (err) {
     console.error('[leader.getReceivable]', err);

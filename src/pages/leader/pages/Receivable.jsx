@@ -1,6 +1,7 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Loader2, AlertCircle, MessageCircle, Search, X, ChevronLeft, ChevronRight, Users } from 'lucide-react';
-import { leaderApi } from '../utils/leaderUtils.js';
+import { leaderApi, cutoffFor, cutoffRange } from '../utils/leaderUtils.js';
+import PeriodPicker from '../components/PeriodPicker.jsx';
 
 const rp = (n) => `Rp ${Math.round(Number(n) || 0).toLocaleString('id-ID')}`;
 const PAGE_SIZES = [25, 50, 100];
@@ -38,6 +39,13 @@ const FILTERS = [
  */
 export default function Receivable({ reloadKey }) {
   const [filter, setFilter] = useState('');
+  // Periode nota: satu bulan cutoff seperti tab Sales (default) atau Semua periode
+  const now = cutoffFor();
+  const [allPeriods, setAllPeriods] = useState(false);
+  const [month, setMonth] = useState(now.month);
+  const [year, setYear] = useState(now.year);
+  const period = useMemo(() => cutoffRange(month, year), [month, year]);
+  const [availablePeriods, setAvailablePeriods] = useState([]);
 
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(25);
@@ -58,14 +66,18 @@ export default function Receivable({ reloadKey }) {
     setError(null);
     try {
       const r = await leaderApi.get('/receivable', {
-        params: { page, pageSize, search: query || undefined, ...(FILTERS.find((f) => f.key === filter)?.param || {}) },
+        params: {
+          page, pageSize, search: query || undefined, ...(FILTERS.find((f) => f.key === filter)?.param || {}),
+          ...(allPeriods ? {} : { startDate: period.startDate, endDate: period.endDate }),
+        },
       });
       setData(r.data);
+      if (r.data?.meta?.availablePeriods) setAvailablePeriods(r.data.meta.availablePeriods);
     } catch (e) {
       setError(e.response?.data?.message || 'Gagal memuat data piutang.');
       setData(null);
     } finally { setLoading(false); }
-  }, [page, pageSize, query, filter]);
+  }, [page, pageSize, query, filter, allPeriods, period.startDate, period.endDate]);
 
   useEffect(() => { load(); }, [load, reloadKey]);
 
@@ -77,11 +89,27 @@ export default function Receivable({ reloadKey }) {
   return (
     <>
       <div className="mx-4 mt-3 pb-4 space-y-3">
+        <div className="bg-white rounded-[24px] shadow-[0_8px_32px_rgba(0,0,0,0.06)] border border-slate-100 p-4">
+          <div className="flex gap-1.5 bg-slate-50 border border-slate-100 p-1 rounded-xl">
+            {[[false, 'Per periode'], [true, 'Semua periode']].map(([v, l]) => (
+              <button key={l} type="button" onClick={() => { setAllPeriods(v); setPage(1); }}
+                className={`flex-1 py-1.5 rounded-lg text-[11.5px] font-extrabold transition ${allPeriods === v ? 'bg-white text-[#5f1340] shadow-sm' : 'text-slate-500'}`}>{l}</button>
+            ))}
+          </div>
+          {!allPeriods && (
+            <PeriodPicker month={month} year={year} availablePeriods={availablePeriods} startDate={period.startDate} endDate={period.endDate}
+              onChange={(m, y) => { setMonth(m); setYear(y); setPage(1); }} />
+          )}
+          <p className="text-[10.5px] font-semibold text-slate-400 mt-1.5 px-0.5">
+            {allPeriods ? 'Semua nota belum lunas, dari periode mana pun.' : 'Hanya nota yang dibuat di periode ini.'}
+          </p>
+        </div>
+
         <div className="bg-white rounded-[22px] border border-rose-100 p-4 shadow-[0_2px_10px_rgba(0,0,0,0.03)]">
           <p className="text-[10px] font-extrabold uppercase tracking-wider text-slate-400">{data?.meta?.outlet || 'Piutang outlet'}</p>
           <p className="text-[24px] font-black text-rose-600 leading-tight mt-1">{rp(data?.summary?.total)}</p>
           <p className="text-[11px] font-semibold text-slate-400">
-            {data ? `${data.summary.customers} customer · ${data.summary.notas} nota belum lunas (semua periode)` : '—'}
+            {data ? `${data.summary.customers} customer · ${data.summary.notas} nota belum lunas${allPeriods ? ' (semua periode)' : ''}` : '—'}
           </p>
           {data?.summary?.over30?.notas > 0 && (
             <p className="text-[10.5px] font-bold text-amber-700 mt-1">{data.summary.over30.notas} nota lebih dari 30 hari · {rp(data.summary.over30.amount)}</p>
