@@ -5,7 +5,7 @@ import jwt from 'jsonwebtoken';
  * MEMORY — Realtime Waschen Mobile (Socket.IO)
  * - Setelah mutasi DB (create/update/approve/reject/QC/absen), emit 'data:changed'
  * - Client di halaman terkait listen domain-nya lalu refetch tanpa refresh manual
- * - Domain: leave | kasbon | overtime | attendance | progress | history | profile
+ * - Domain: leave | kasbon | overtime | attendance | progress | history | profile | stock
  * - Alsa bisa push via POST /api/realtime/notify (shared secret)
  */
 
@@ -52,7 +52,7 @@ export function initSocket(httpServer) {
     if (employeeId) socket.join(`employee:${employeeId}`);
     if (outletId) socket.join(`outlet:${outletId}`);
     // Semua domain yang dipakai halaman mobile
-    ['leave', 'kasbon', 'overtime', 'attendance', 'progress', 'delivery', 'history', 'profile'].forEach((d) => {
+    ['leave', 'kasbon', 'overtime', 'attendance', 'progress', 'delivery', 'history', 'profile', 'stock'].forEach((d) => {
       socket.join(`domain:${d}`);
     });
 

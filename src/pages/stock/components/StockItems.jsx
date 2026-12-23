@@ -11,6 +11,8 @@ import DataUpdatedModal from '../../../components/DataUpdatedModal.jsx';
 import { setPageTitle } from '../../../utils/pageTitle.js';
 import WorkOutletPicker, { WorkOutletBanner, useWorkOutlet } from '../../../components/WorkOutletPicker.jsx';
 import { getWorkOutlet } from '../../../utils/workOutlet.js';
+import { formatWibDateTime } from '../../../utils/wib.js';
+import { useRealtimeRefresh } from '../../../context/SocketContext.jsx';
 
 const ROLES = [
   ['', 'Semua tim'],
@@ -63,7 +65,6 @@ export default function StockItems() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [active, setActive] = useState(null);
-  const [mode, setMode] = useState('add');
   const [qtyInput, setQtyInput] = useState('');
   const [saving, setSaving] = useState(false);
 
@@ -124,6 +125,8 @@ export default function StockItems() {
   }, [load, handleAuthError]);
 
   const { refreshing, showUpdated, setShowUpdated, handleRefresh } = useSoftRefresh(load);
+  // Realtime: stok berubah dari POS / SuperApp (barang diterima, SO Management) / HP lain
+  useRealtimeRefresh('stock', () => { load().catch(() => {}); }, { outletId: workOutletId });
   useLockBodyScroll(Boolean(active));
 
   const visibleItems = useMemo(() => {
@@ -134,7 +137,6 @@ export default function StockItems() {
 
   const openItem = (item) => {
     setActive(item);
-    setMode('add');
     setQtyInput('');
     setError('');
   };
@@ -143,16 +145,16 @@ export default function StockItems() {
     if (!active) return;
     const raw = qtyInput.trim();
     const qty = Number(raw);
-    if (raw === '' || !Number.isFinite(qty) || qty < 0 || (mode === 'add' && qty <= 0)) {
-      setError(mode === 'set' ? 'Isi sisa stok dengan angka' : 'Isi jumlah pemakaian dengan angka');
+    if (raw === '' || !Number.isFinite(qty) || qty < 0) {
+      setError('Isi sisa stok dengan angka');
       return;
     }
     setSaving(true);
     setError('');
     try {
-      const res = await api.post('/inventory/opname', { item_id: active.item_id, qty, mode });
+      const res = await api.post('/inventory/opname', { item_id: active.item_id, qty, mode: 'set' });
       const next = res.data?.data || {};
-      const updated = { ...active, qty_today: next.qty_today, qty_current: next.qty_current };
+      const updated = { ...active, ...next };
       setItems((prev) => prev.map((row) => (row.item_id === active.item_id ? { ...row, ...updated } : row)));
       setActive(null);
     } catch (err) {
@@ -286,7 +288,9 @@ export default function StockItems() {
                       </span>
                     </div>
                     <p className="mt-2 text-[11px] font-semibold text-slate-400">
-                      Pemakaian hari ini {fmtQty(item.qty_today)} {item.unit || ''}
+                      {item.last_set_at
+                        ? `${item.last_set_source === 'management' ? 'SO Management' : 'Set terakhir'} ${formatWibDateTime(item.last_set_at)}`
+                        : 'Belum pernah di-Set'}
                     </p>
                   </button>
                 ))}
@@ -306,24 +310,11 @@ export default function StockItems() {
               <p className="text-[15px] font-black text-slate-800">{active.name}</p>
               <p className="mt-0.5 text-[11px] font-semibold text-slate-400">
                 <span className={isLowStock(active) ? 'text-rose-600' : 'text-emerald-600'}>
-                  Sisa {fmtQty(active.qty_current)} {active.unit || ''}
+                  Stok sistem {fmtQty(active.qty_current)} {active.unit || ''}
                 </span>
-                {' · Hari ini '}{fmtQty(active.qty_today)}
               </p>
-              <div className="mt-4 flex rounded-xl bg-slate-100 p-1">
-                {[['add', 'Pemakaian'], ['set', 'Set']].map(([id, label]) => (
-                  <button
-                    key={id}
-                    type="button"
-                    onClick={() => { setMode(id); setQtyInput(''); setError(''); }}
-                    className={`flex-1 rounded-lg py-2 text-[12px] font-black ${mode === id ? 'bg-white text-[#5f1340] shadow-sm' : 'text-slate-500'}`}
-                  >
-                    {label}
-                  </button>
-                ))}
-              </div>
               <label className="mt-4 block text-[10px] font-extrabold uppercase tracking-wider text-slate-400">
-                {mode === 'set' ? 'Sisa stok sekarang' : 'Tambah pemakaian'}
+                Set sisa stok sekarang ({active.unit || '-'})
               </label>
               <input
                 type="number"
@@ -336,9 +327,7 @@ export default function StockItems() {
                 className="mt-2 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-[13px] font-bold text-slate-700 outline-none"
               />
               <p className="mt-2 text-[11px] font-medium text-slate-400">
-                {mode === 'set'
-                  ? 'Angka ini langsung menjadi sisa stok.'
-                  : 'Ditambahkan ke pemakaian hari ini. 5 lalu 5 menjadi 10.'}
+                Hitung fisik barang, lalu isi jumlahnya. Angka ini langsung menjadi sisa stok.
               </p>
               {error ? <p className="mt-2 text-[11px] font-bold text-rose-600">{error}</p> : null}
               <button
