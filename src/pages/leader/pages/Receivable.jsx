@@ -1,7 +1,6 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { Loader2, AlertCircle, MessageCircle, Search, X, ChevronLeft, ChevronRight, Users } from 'lucide-react';
-import PeriodPicker from '../components/PeriodPicker.jsx';
-import { leaderApi, cutoffFor, cutoffRange } from '../utils/leaderUtils.js';
+import { leaderApi } from '../utils/leaderUtils.js';
 
 const rp = (n) => `Rp ${Math.round(Number(n) || 0).toLocaleString('id-ID')}`;
 const PAGE_SIZES = [25, 50, 100];
@@ -26,12 +25,19 @@ function waUrl(phone) {
   return `https://wa.me/${digits}`;
 }
 
-/** Tab Piutang (Receivable): total piutang outlet + daftar customer, 25/50/100 per halaman. */
+const FILTERS = [
+  { key: '', label: 'Semua' },
+  { key: 'Outstanding', label: 'Belum bayar', param: { status: 'Outstanding' }, sum: 'outstanding' },
+  { key: 'DP', label: 'DP', param: { status: 'DP' }, sum: 'dp' },
+  { key: 'taken', label: 'Sudah diambil', param: { pickup: 'taken' }, sum: 'taken' },
+];
+
+/**
+ * Tab Piutang: sama dengan halaman Piutang My Waschen di SuperApp — sisa tagihan nota
+ * Outstanding / DP outlet ini (semua periode), digabung per customer, 25/50/100 per halaman.
+ */
 export default function Receivable({ reloadKey }) {
-  const now = cutoffFor();
-  const [month, setMonth] = useState(now.month);
-  const [year, setYear] = useState(now.year);
-  const period = useMemo(() => cutoffRange(month, year), [month, year]);
+  const [filter, setFilter] = useState('');
 
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(25);
@@ -40,8 +46,6 @@ export default function Receivable({ reloadKey }) {
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
-  // Disimpan terpisah: pilihan periode tidak boleh hilang saat data dimuat ulang.
-  const [periods, setPeriods] = useState([]);
 
   // Cari ditunda 350 ms supaya tidak memanggil API di setiap ketikan.
   useEffect(() => {
@@ -54,15 +58,14 @@ export default function Receivable({ reloadKey }) {
     setError(null);
     try {
       const r = await leaderApi.get('/receivable', {
-        params: { startDate: period.startDate, endDate: period.endDate, page, pageSize, search: query || undefined },
+        params: { page, pageSize, search: query || undefined, ...(FILTERS.find((f) => f.key === filter)?.param || {}) },
       });
       setData(r.data);
-      if (r.data?.meta?.availablePeriods) setPeriods(r.data.meta.availablePeriods);
     } catch (e) {
       setError(e.response?.data?.message || 'Gagal memuat data piutang.');
       setData(null);
     } finally { setLoading(false); }
-  }, [period.startDate, period.endDate, page, pageSize, query]);
+  }, [page, pageSize, query, filter]);
 
   useEffect(() => { load(); }, [load, reloadKey]);
 
@@ -73,23 +76,36 @@ export default function Receivable({ reloadKey }) {
 
   return (
     <>
-      <div className="mx-4 -mt-1 bg-white rounded-[24px] shadow-[0_8px_32px_rgba(0,0,0,0.06)] border border-slate-100 p-4">
-        <PeriodPicker month={month} year={year} availablePeriods={periods} startDate={period.startDate} endDate={period.endDate}
-          onChange={(m, y) => { setMonth(m); setYear(y); setPage(1); }} noMargin />
-      </div>
-
       <div className="mx-4 mt-3 pb-4 space-y-3">
         <div className="bg-white rounded-[22px] border border-rose-100 p-4 shadow-[0_2px_10px_rgba(0,0,0,0.03)]">
           <p className="text-[10px] font-extrabold uppercase tracking-wider text-slate-400">{data?.meta?.outlet || 'Piutang outlet'}</p>
           <p className="text-[24px] font-black text-rose-600 leading-tight mt-1">{rp(data?.summary?.total)}</p>
           <p className="text-[11px] font-semibold text-slate-400">
-            {data ? `${data.summary.customers} customer · ${data.summary.notas} nota belum lunas` : '—'}
+            {data ? `${data.summary.customers} customer · ${data.summary.notas} nota belum lunas (semua periode)` : '—'}
           </p>
+          {data?.summary?.over30?.notas > 0 && (
+            <p className="text-[10.5px] font-bold text-amber-700 mt-1">{data.summary.over30.notas} nota lebih dari 30 hari · {rp(data.summary.over30.amount)}</p>
+          )}
+        </div>
+
+        <div className="grid grid-cols-2 gap-2">
+          {FILTERS.map((f) => {
+            const sum = f.sum ? data?.summary?.[f.sum] : { notas: data?.summary?.notas, amount: data?.summary?.total };
+            const on = filter === f.key;
+            return (
+              <button key={f.key || 'all'} type="button" onClick={() => { setFilter(f.key); setPage(1); }}
+                className={`text-left rounded-2xl border px-3 py-2 transition ${on ? 'border-[#5f1340] bg-[#5f1340]/[0.06]' : 'border-slate-100 bg-white'}`}>
+                <p className={`text-[9.5px] font-extrabold uppercase tracking-wider ${on ? 'text-[#5f1340]' : 'text-slate-400'}`}>{f.label}</p>
+                <p className="text-[13.5px] font-black text-slate-800 leading-tight mt-0.5">{rp(sum?.amount)}</p>
+                <p className="text-[10px] font-semibold text-slate-400">{Number(sum?.notas) || 0} nota</p>
+              </button>
+            );
+          })}
         </div>
 
         <div className="relative">
           <Search className="w-4 h-4 text-slate-300 absolute left-3 top-1/2 -translate-y-1/2" />
-          <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Cari nama atau nomor telepon…"
+          <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Cari nama, nomor telepon, atau no. nota…"
             className="w-full h-[40px] rounded-xl border border-slate-200 bg-white pl-9 pr-8 text-[12.5px] font-semibold text-slate-700 outline-none focus:border-[#5f1340]" />
           {search && (
             <button type="button" onClick={() => setSearch('')} aria-label="Hapus pencarian" className="absolute right-2 top-1/2 -translate-y-1/2">
@@ -122,7 +138,7 @@ export default function Receivable({ reloadKey }) {
             </div>
           )}
           {!loading && !error && !rows.length && (
-            <p className="py-10 text-center text-[12px] font-semibold text-slate-400">{query ? 'Tidak ada customer yang cocok.' : 'Tidak ada piutang di periode ini.'}</p>
+            <p className="py-10 text-center text-[12px] font-semibold text-slate-400">{query ? 'Tidak ada customer yang cocok.' : 'Tidak ada piutang.'}</p>
           )}
           {!loading && !error && rows.map((r, i) => {
             const url = waUrl(r.phone);
@@ -130,7 +146,9 @@ export default function Receivable({ reloadKey }) {
               <div key={`${r.customer}-${r.phone}-${i}`} className={`grid ${COLS} items-center gap-x-3 px-4 py-2.5 border-b border-slate-50 last:border-0 ${i % 2 ? 'bg-slate-50/50' : ''}`}>
                 <div className="min-w-0">
                   <p className="text-[12.5px] font-extrabold text-slate-800 truncate">{r.customer}</p>
-                  {r.notas > 1 && <p className="text-[10px] font-semibold text-slate-400">{r.notas} nota</p>}
+                  <p className="text-[10px] font-semibold text-slate-400">
+                    {r.notas} nota · {r.max_age} hari{r.taken > 0 && <span className="text-amber-700"> · {r.taken} sudah diambil</span>}
+                  </p>
                 </div>
                 {url ? (
                   <a href={url} target="_blank" rel="noreferrer" aria-label={`Chat WhatsApp ${r.customer}`}

@@ -1,113 +1,95 @@
-import { smartlinkPool } from '../../db/pool.js';
-
-// Menu Leader > Piutang. Query disalin dari AloraSuperApp/backend/controllers/salesDashboard/piutangController.js.
-// Beda: outlet dikunci ke outlet leader di server (req.leader.smartlinkOutlets), hanya baca,
-// dan daftar digabung per customer (ALSA menampilkan per nota).
-// ponytail: salinan, bukan import (dua repo terpisah). Samakan manual bila query ALSA berubah.
+// Menu Leader > Piutang. Sumber: DB My Waschen (bukan Smartlink lagi).
+// Definisi sama dengan halaman Piutang My Waschen di SuperApp
+// (AloraSuperApp backend/controllers/MyWaschen/Dashboard/DashboardController.js getReceivables):
+// piutang = sisa tagihan (grand_total − paid_amount) nota Outstanding / DP yang tidak diajukan hapus,
+// semua periode. Outlet dikunci ke outlet leader di server; daftar digabung per customer.
+import { myWaschenPool } from '../../db/pool.js';
 
 const PAGE_SIZES = [25, 50, 100];
-const dateRe = /^\d{4}-\d{2}-\d{2}$/;
+const todayWib = () => new Date(Date.now() + 7 * 3600 * 1000).toISOString().slice(0, 10);
 
-function computeDateRange(asOfDate) {
-  const d = new Date(`${asOfDate}T12:00:00`);
-  const day = d.getDate();
-  const start = day >= 26 ? new Date(d.getFullYear(), d.getMonth(), 26) : new Date(d.getFullYear(), d.getMonth() - 1, 26);
-  const end = day >= 26 ? new Date(d.getFullYear(), d.getMonth() + 1, 25) : new Date(d.getFullYear(), d.getMonth(), 25);
-  const fmt = (dt) => `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`;
-  return { dateStart: fmt(start), dateEnd: fmt(end) };
-}
-
-/** GET /api/leader/receivable?startDate&endDate&page&pageSize&search */
+/** GET /api/leader/receivable?page&pageSize&search&status=Outstanding|DP&pickup=taken|not_taken */
 export const getReceivable = async (req, res) => {
   try {
-    const outlets = req.leader.smartlinkOutlets;
-    if (!outlets.length) {
-      return res.json({ success: true, summary: { total: 0, customers: 0, notas: 0 }, rows: [], pagination: { page: 1, pageSize: 25, total: 0, totalPages: 1 }, meta: {} });
-    }
+    const { outletId } = req.leader;
+    const today = todayWib();
+    const remaining = 'GREATEST(t.grand_total - t.paid_amount, 0)';
 
-    let { asOfDate, startDate, endDate } = req.query;
-    if ([asOfDate, startDate, endDate].some((v) => v && !dateRe.test(v))) {
-      return res.status(400).json({ success: false, message: 'Format tanggal harus YYYY-MM-DD.' });
+    const [[[outlet]], [rows]] = await Promise.all([
+      myWaschenPool.query('SELECT name, full_name FROM mst_outlet WHERE id = ?', [outletId]),
+      myWaschenPool.query(
+        `SELECT t.id, t.order_no, t.payment_status, t.customer_id, t.picked_up_at,
+                ${remaining} AS remaining, DATEDIFF(?, DATE(t.order_date)) AS age_days,
+                c.name AS customer_name, c.phone AS customer_phone
+         FROM tr_transaction t
+         LEFT JOIN mst_customer c ON c.id = t.customer_id
+         WHERE t.outlet_id = ?
+           AND t.is_delete_requested = 0
+           AND t.payment_status IN ('Outstanding','DP')
+           AND ${remaining} > 0`,
+        [today, outletId]
+      ),
+    ]);
+
+    const all = rows.map((r) => ({
+      ...r,
+      remaining: Number(r.remaining) || 0,
+      age_days: Number(r.age_days) || 0,
+      taken: !!r.picked_up_at,
+    }));
+
+    const sumOf = (list) => ({ notas: list.length, amount: list.reduce((s, r) => s + r.remaining, 0) });
+    const summary = {
+      total: sumOf(all).amount,
+      notas: all.length,
+      customers: new Set(all.map((r) => r.customer_id)).size,
+      outstanding: sumOf(all.filter((r) => r.payment_status === 'Outstanding')),
+      dp: sumOf(all.filter((r) => r.payment_status === 'DP')),
+      taken: sumOf(all.filter((r) => r.taken)),
+      over30: sumOf(all.filter((r) => r.age_days > 30)),
+    };
+
+    // Filter daftar (kartu ringkasan tetap total outlet)
+    let list = all;
+    if (req.query.status === 'Outstanding' || req.query.status === 'DP') list = list.filter((r) => r.payment_status === req.query.status);
+    if (req.query.pickup === 'taken') list = list.filter((r) => r.taken);
+    if (req.query.pickup === 'not_taken') list = list.filter((r) => !r.taken);
+
+    // Gabung per customer
+    const byCustomer = new Map();
+    for (const r of list) {
+      const key = r.customer_id || `nota-${r.id}`;
+      const cur = byCustomer.get(key) || {
+        customer_id: r.customer_id, customer: String(r.customer_name || '-').trim(), phone: String(r.customer_phone || '').trim(),
+        amount: 0, notas: 0, taken: 0, max_age: 0, order_nos: [],
+      };
+      cur.amount += r.remaining;
+      cur.notas += 1;
+      if (r.taken) cur.taken += 1;
+      cur.max_age = Math.max(cur.max_age, r.age_days);
+      cur.order_nos.push(r.order_no);
+      byCustomer.set(key, cur);
     }
-    let dateStart;
-    let dateEnd;
-    if (startDate && endDate) {
-      dateStart = startDate;
-      dateEnd = endDate;
-    } else {
-      asOfDate = asOfDate || new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jakarta' }).format(new Date());
-      ({ dateStart, dateEnd } = computeDateRange(asOfDate));
+    let customers = [...byCustomer.values()].sort((a, b) => b.amount - a.amount || a.customer.localeCompare(b.customer, 'id'));
+
+    const search = String(req.query.search || '').trim().toLowerCase();
+    if (search) {
+      const digits = search.replace(/\D/g, '');
+      customers = customers.filter((r) => r.customer.toLowerCase().includes(search)
+        || (digits && r.phone.replace(/\D/g, '').includes(digits))
+        || r.order_nos.some((n) => String(n).toLowerCase().includes(search)));
     }
 
     const pageSize = PAGE_SIZES.includes(Number(req.query.pageSize)) ? Number(req.query.pageSize) : 25;
-    const search = String(req.query.search || '').trim().toLowerCase();
-
-    // Dua query independen -> jalan paralel. Rentang tgl_terima dipush ke WHERE (sargable) alih-alih
-    // disaring setelah GROUP BY; semua baris satu nota punya tgl_terima yang sama.
-    const outletIn = outlets.map(() => '?').join(',');
-    const [[rows], [periodRows]] = await Promise.all([
-      smartlinkPool.query(
-        `SELECT
-           MAX(rtr.customer_nama)              AS customer_nama,
-           MAX(rtr.customer_telepon)           AS customer_telepon,
-           COALESCE(MAX(rtr.total_tagihan), 0) AS total_tagihan
-         FROM rekap_transaksi_reguler rtr
-         WHERE rtr.outlet IN (${outletIn})
-           AND rtr.pembayaran = 'Belum Lunas'
-           AND rtr.pengambilan IN ('Belum Diambil', 'Diambil Semua')
-           AND rtr.tgl_selesai IS NOT NULL
-           AND rtr.tgl_terima >= ? AND rtr.tgl_terima < DATE_ADD(?, INTERVAL 1 DAY)
-           AND rtr.customer_nama NOT LIKE '%dum%'
-           AND rtr.customer_nama NOT LIKE '%test%'
-           AND rtr.customer_nama NOT LIKE '%nur kholifah%'
-           AND rtr.customer_nama NOT LIKE '%kiyalalala%'
-           AND rtr.customer_nama NOT LIKE 'Tiya Raffles'
-           AND rtr.nama_item     NOT LIKE '%haji%'
-           AND rtr.customer_nama NOT LIKE '%haji%'
-           AND rtr.nama_item     NOT LIKE '%cleanox%'
-         GROUP BY rtr.no_nota`,
-        [...outlets, dateStart, dateEnd]
-      ),
-      // Periode cutoff (26–25) yang punya nota belum lunas di outlet ini, untuk pilihan bulan/tahun di UI.
-      smartlinkPool.query(
-        `SELECT YEAR(DATE_ADD(tgl_terima, INTERVAL IF(DAY(tgl_terima) >= 26, 1, 0) MONTH)) AS y,
-                MONTH(DATE_ADD(tgl_terima, INTERVAL IF(DAY(tgl_terima) >= 26, 1, 0) MONTH)) AS m
-         FROM rekap_transaksi_reguler
-         WHERE outlet IN (${outletIn})
-           AND pembayaran = 'Belum Lunas' AND tgl_selesai IS NOT NULL
-           AND pengambilan IN ('Belum Diambil', 'Diambil Semua')
-         GROUP BY y, m
-         ORDER BY y, m`,
-        outlets
-      ),
-    ]);
-    const availablePeriods = periodRows.map((r) => ({ year: Number(r.y), month: Number(r.m) }));
-
-    // Gabung per customer: jumlah = total tagihan semua nota yang belum lunas.
-    const byCustomer = new Map();
-    for (const r of rows) {
-      const phone = String(r.customer_telepon || '').trim();
-      const key = `${String(r.customer_nama || '').trim().toLowerCase()}|${phone.replace(/\D/g, '')}`;
-      const cur = byCustomer.get(key) || { customer: String(r.customer_nama || '-').trim(), phone, amount: 0, notas: 0 };
-      cur.amount += Number(r.total_tagihan) || 0;
-      cur.notas += 1;
-      byCustomer.set(key, cur);
-    }
-    const all = [...byCustomer.values()].sort((a, b) => b.amount - a.amount || a.customer.localeCompare(b.customer, 'id'));
-    const total = all.reduce((s, r) => s + r.amount, 0);
-
-    const filtered = search
-      ? all.filter((r) => r.customer.toLowerCase().includes(search) || r.phone.replace(/\D/g, '').includes(search.replace(/\D/g, '') || '\u0000'))
-      : all;
-    const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize));
+    const totalPages = Math.max(1, Math.ceil(customers.length / pageSize));
     const page = Math.min(Math.max(1, Number(req.query.page) || 1), totalPages);
 
     return res.json({
       success: true,
-      summary: { total, customers: all.length, notas: rows.length },
-      rows: filtered.slice((page - 1) * pageSize, page * pageSize),
-      pagination: { page, pageSize, total: filtered.length, totalPages },
-      meta: { dateStart, dateEnd, outlet: outlets[0], availablePeriods },
+      summary,
+      rows: customers.slice((page - 1) * pageSize, page * pageSize).map(({ order_nos, ...r }) => r),
+      pagination: { page, pageSize, total: customers.length, totalPages },
+      meta: { outlet: outlet?.full_name || outlet?.name || `Outlet #${outletId}`, today },
     });
   } catch (err) {
     console.error('[leader.getReceivable]', err);

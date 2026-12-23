@@ -62,7 +62,6 @@ export default function LeaderSales() {
   const [month, setMonth] = useState(now.month);
   const [year, setYear] = useState(now.year);
   const period = useMemo(() => cutoffRange(month, year), [month, year]);
-  const isCurrent = month === now.month && year === now.year;
   // Disimpan terpisah: daftar periode tidak boleh hilang saat data sedang dimuat ulang.
   const [availablePeriods, setAvailablePeriods] = useState([]);
 
@@ -70,7 +69,6 @@ export default function LeaderSales() {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState(null);
-  const [trendMode, setTrendMode] = useState('all');
   const [tab, setTab] = useState('sales');
   const [reloadKey, setReloadKey] = useState(0);
 
@@ -80,39 +78,30 @@ export default function LeaderSales() {
     if (silent) setRefreshing(true); else setLoading(true);
     setError(null);
     try {
-      // Periode berjalan: backend memotong ke H-1. Periode lama: kirim rentang penuh.
-      const params = isCurrent ? {} : { startDate: period.startDate, endDate: period.endDate };
-      const r = await leaderApi.get('/sales', { params });
+      const r = await leaderApi.get('/sales', {
+        params: { startDate: period.startDate, endDate: period.endDate, withDeposit: 1 },
+      });
       setData(r.data);
       if (r.data?.meta?.availablePeriods) setAvailablePeriods(r.data.meta.availablePeriods);
     } catch (e) {
       setError(e.response?.data?.message || 'Gagal memuat data penjualan.');
       setData(null);
     } finally { setLoading(false); setRefreshing(false); }
-  }, [isCurrent, period.startDate, period.endDate]);
+  }, [period.startDate, period.endDate]);
 
   useEffect(() => { load(); }, [load]);
 
-  const o = data?.outlets?.[0] || null;
-
-  // Sama dengan dashboard ALSA (PenjualanSection): Full Waschen + 30% Cleanox (bagi hasil).
-  const CLEANOX_SHARE = 0.30;
-  const waschenByDate = useMemo(() => Object.fromEntries((data?.trendWaschen || []).map((d) => [d.date, Number(d.sales) || 0])), [data]);
-  const adjustedTrend = useMemo(() => (data?.trend || []).map((d) => {
-    const w = waschenByDate[d.date] || 0;
-    return { ...d, sales: Math.round(w + CLEANOX_SHARE * ((Number(d.sales) || 0) - w)) };
-  }), [data, waschenByDate]);
-  const trend = trendMode === 'waschen' ? data?.trendWaschen : adjustedTrend;
-
-  const raw = o ? Number(o.actual_sales) || 0 : 0;
-  const cleanox = o ? Number(o.cleanox_sales) || 0 : 0;
-  const actual = raw - cleanox + CLEANOX_SHARE * cleanox;
-  const target = o ? Number(o.target_bulanan) || 0 : 0;
-  const targetKum = o ? Number(o.target_kumulatif_sales) || 0 : 0;
-  const gap = actual - targetKum;
+  const sm = data?.summary || null;
+  const actual = Number(sm?.revenue) || 0;
+  const target = Number(sm?.target_period) || 0;
+  const targetKum = Number(sm?.target_to_date) || 0;
+  const gap = Number(sm?.gap) || 0;
   const gapUp = gap >= 0;
-  const achievement = target > 0 ? (actual / target) * 100 : 0;
-  const lastDay = adjustedTrend.length ? adjustedTrend[adjustedTrend.length - 1].sales : 0;
+  const achievement = Number(sm?.achievement_pct) || 0;
+  const trend = useMemo(() => (data?.trend || [])
+    .filter((d) => d.revenue != null)
+    .map((d) => ({ date: d.date, sales: Number(d.revenue) || 0 })), [data]);
+  const lastIsToday = data?.meta && data.meta.lastDay === data.meta.today;
   const barW = (v) => `${Math.max(0, Math.min(100, Number(v) || 0))}%`;
 
   return (
@@ -131,8 +120,8 @@ export default function LeaderSales() {
         <PeriodPicker month={month} year={year} availablePeriods={availablePeriods} startDate={period.startDate} endDate={period.endDate}
           onChange={(m, y) => { setMonth(m); setYear(y); }} noMargin />
         {data?.meta && (
-          <p className="text-[10.5px] font-semibold text-slate-400 mt-1">
-            Data s/d {fmtShort(data.meta.asOfDate)} (hari berjalan belum masuk)
+          <p className="text-[10.5px] font-semibold text-slate-400 mt-1.5">
+            Data s/d {fmtShort(data.meta.lastDay)}{lastIsToday ? ' (hari ini, masih berjalan)' : ''}
           </p>
         )}
       </div>
@@ -145,46 +134,42 @@ export default function LeaderSales() {
             <p className="text-[12px] font-bold text-rose-700">{error}</p>
           </div>
         )}
-        {!loading && !error && !o && (
+        {!loading && !error && !sm && (
           <div className="bg-white border border-slate-100 rounded-2xl p-5 text-center">
             <p className="text-[13px] font-black text-slate-700">Data penjualan belum tersedia</p>
-            <p className="text-[11px] font-semibold text-slate-400 mt-1">Outlet Anda belum punya target atau transaksi di periode ini.</p>
+            <p className="text-[11px] font-semibold text-slate-400 mt-1">Coba muat ulang beberapa saat lagi.</p>
           </div>
         )}
 
-        {!loading && o && (
+        {!loading && sm && (
           <>
             <div className="bg-white rounded-[22px] border border-slate-100 p-4 shadow-[0_2px_10px_rgba(0,0,0,0.03)]">
-              <p className="text-[10px] font-extrabold uppercase tracking-wider text-slate-400">{o.outlet}</p>
+              <p className="text-[10px] font-extrabold uppercase tracking-wider text-slate-400">{data.outlet?.name}</p>
               <p className="text-[24px] font-black text-slate-800 leading-tight mt-1">{rp(actual)}</p>
-              <p className="text-[11px] font-semibold text-slate-400">dari target {rp(target)} · sudah termasuk 30% Cleanox</p>
+              <p className="text-[11px] font-semibold text-slate-400">
+                {sm.has_target ? `dari target ${rp(target)}` : 'Target belum diatur di Master Outlet'} · {sm.nota_count} nota
+              </p>
 
               <div className="mt-3 h-3 rounded-full bg-slate-100 overflow-hidden relative">
                 <div className={`h-full rounded-full ${gapUp ? 'bg-emerald-500' : 'bg-rose-500'}`} style={{ width: barW(achievement) }} />
-                <span className="absolute top-0 bottom-0 w-[2px] bg-slate-700/70" style={{ left: barW(o.persen_target_kumulatif) }} title="Target hari ini" />
+                <span className="absolute top-0 bottom-0 w-[2px] bg-slate-700/70" style={{ left: barW(sm.target_to_date_pct) }} title="Target hari ini" />
               </div>
               <div className="flex justify-between text-[10.5px] font-extrabold mt-1.5">
                 <span className={gapUp ? 'text-emerald-600' : 'text-rose-600'}>Capaian {pct(achievement)}</span>
-                <span className="text-slate-400">Target s/d kini {pct(o.persen_target_kumulatif)}</span>
+                <span className="text-slate-400">Target s/d kini {pct(sm.target_to_date_pct)}</span>
               </div>
             </div>
 
             <div className="grid grid-cols-2 gap-2">
-              <Card label="Kemarin" value={rp(lastDay)} />
+              <Card label={lastIsToday ? 'Hari ini' : fmtShort(data.meta.lastDay)} value={rp(sm.last_day_revenue)} />
               <Card label="Target s/d kini" value={rp(targetKum)} tone="sky" />
               <Card label={gapUp ? 'Lebih' : 'Kurang'} value={rp(Math.abs(gap))} tone={gapUp ? 'emerald' : 'rose'} />
-              <Card label="Cleanox (30%)" value={rp(CLEANOX_SHARE * cleanox)} tone="amber" />
+              <Card label="Top Up Deposit" value={rp(sm.topup)} sub={`${sm.topup_count} transaksi`} tone="amber" />
             </div>
 
             <div className="bg-white rounded-[22px] border border-slate-100 p-4 shadow-[0_2px_10px_rgba(0,0,0,0.03)]">
               <div className="flex items-center justify-between mb-2">
                 <h4 className="text-[12.5px] font-black text-slate-800">Tren Harian</h4>
-                <div className="flex gap-1">
-                  {[['all', 'Total'], ['waschen', 'Waschen']].map(([k, l]) => (
-                    <button key={k} type="button" onClick={() => setTrendMode(k)}
-                      className={`h-[26px] px-2.5 rounded-full border text-[10.5px] font-extrabold ${trendMode === k ? 'border-[#5f1340] bg-[#5f1340] text-white' : 'border-slate-200 text-slate-500'}`}>{l}</button>
-                  ))}
-                </div>
               </div>
               {trend?.length ? <TrendBars data={trend} /> : <p className="text-[11px] text-slate-400 py-6 text-center">Belum ada data tren.</p>}
               <p className="text-[10px] font-semibold text-slate-400 mt-2">Total Rp {rpShort((trend || []).reduce((s, d) => s + (Number(d.sales) || 0), 0))} di periode ini.</p>
