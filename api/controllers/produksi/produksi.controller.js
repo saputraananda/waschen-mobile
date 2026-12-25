@@ -10,6 +10,7 @@ import {
 } from '../../middleware/upload.js';
 import { findCoveringOvertime } from '../overtime/overtime.controller.js';
 import { emitDataChange } from '../../socket/io.js';
+import { notifyPosDistribution } from '../../utils/outletStock.js';
 
 const STAGES = ['frontliner', 'washing', 'ironing', 'packing'];
 const ALL_QC_STAGES = [...STAGES, 'delivery', 'handover'];
@@ -1154,6 +1155,8 @@ export const submitQC = async (req, res) => {
       [detail.id]
     );
 
+    // POS Distribusi Nota: item terdistribusi berubah tahap (mis. selesai packing → Siap kembali)
+    if (detail.production_outlet_id != null) notifyPosDistribution([detail.outlet_id, detail.production_outlet_id]);
     // Refresh outlet kerja + outlet alur item (nota & cabang tujuan bila didistribusikan)
     for (const outletId of outletsToRefresh(workOutletId, detail.outlet_id, detail.production_outlet_id)) {
       emitDataChange({
@@ -1359,6 +1362,7 @@ export const resolveHold = async (req, res) => {
       [detailId]
     );
 
+    if (detail.production_outlet_id != null) notifyPosDistribution([detail.outlet_id, detail.production_outlet_id]);
     for (const outletId of outletsToRefresh(req.user?.assignedOutletId, detail.outlet_id, detail.production_outlet_id)) {
       emitDataChange({
         domain: 'progress',

@@ -36,6 +36,20 @@ export async function setOutletStock(conn, {
  * Kabari POS My Waschen agar layar Inventory langsung memuat ulang.
  * Env: WASCHEN_POS_API_URL / WASCHEN_POS_PUBLIC_URL + WASCHEN_POS_TOKEN (sama dengan POS).
  */
+export function notifyPosDistribution(outletIds) {
+  const token = process.env.WASCHEN_POS_TOKEN || '';
+  const base = String(process.env.WASCHEN_POS_API_URL || process.env.WASCHEN_POS_PUBLIC_URL || '').replace(/\/+$/, '');
+  const ids = [...new Set((outletIds || []).map(Number).filter(Boolean))];
+  if (!token || !base || !ids.length) return;
+  fetch(`${base}/api/internal/distribution-updated`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'X-Complaint-Sync-Token': token },
+    body: JSON.stringify({ outletIds: ids }),
+    signal: AbortSignal.timeout(5000)
+  }).catch((err) => console.warn('[notifyPosDistribution] skipped:', err.cause?.code || err.message));
+}
+
+/** Kabari POS bahwa stok outlet berubah. */
 export function notifyPosStock(outletId) {
   const token = process.env.WASCHEN_POS_TOKEN || '';
   const base = String(process.env.WASCHEN_POS_API_URL || process.env.WASCHEN_POS_PUBLIC_URL || '').replace(/\/+$/, '');
