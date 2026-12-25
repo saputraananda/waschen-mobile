@@ -45,7 +45,8 @@ api.interceptors.request.use((config) => {
 const STATUS_META = {
   berlangsung: { label: 'Berlangsung', cls: 'text-sky-800 bg-sky-50 border-sky-200' },
   pengajuan: { label: 'Pengajuan', cls: 'text-blue-700 bg-blue-50 border-blue-200' },
-  disetujui: { label: 'Disetujui', cls: 'text-emerald-700 bg-emerald-50 border-emerald-200' },
+  disetujui_leader: { label: 'Disetujui Leader', cls: 'text-teal-700 bg-teal-50 border-teal-200' },
+  disetujui: { label: 'Disetujui Alsa', cls: 'text-emerald-700 bg-emerald-50 border-emerald-200' },
   ditolak: { label: 'Ditolak', cls: 'text-red-700 bg-red-50 border-red-200' },
   dibatalkan: { label: 'Dibatalkan', cls: 'text-slate-600 bg-slate-100 border-slate-200' }
 };
@@ -336,7 +337,7 @@ export default function Overtime() {
     const s = { pengajuan: 0, disetujui: 0, ditolak: 0, berlangsung: 0 };
     items.forEach((it) => {
       if (it.status === 'pengajuan') s.pengajuan += 1;
-      else if (it.status === 'disetujui') s.disetujui += 1;
+      else if (it.status === 'disetujui' || it.status === 'disetujui_leader') s.disetujui += 1;
       else if (it.status === 'ditolak') s.ditolak += 1;
       else if (it.status === 'berlangsung') s.berlangsung += 1;
     });
@@ -468,7 +469,7 @@ export default function Overtime() {
   };
 
   const canEditRow = (row) =>
-    mainTab !== 'persetujuan' && (row.status === 'pengajuan' || row.status === 'disetujui');
+    mainTab !== 'persetujuan' && (row.status === 'pengajuan' || row.status === 'disetujui_leader' || row.status === 'disetujui');
 
   const listTitle =
     mainTab === 'persetujuan'
@@ -749,9 +750,14 @@ export default function Overtime() {
                         </div>
                       )}
 
+                      {row.leader_note && (
+                        <div className="mt-2 bg-teal-50 border border-teal-100 rounded-xl px-2.5 py-2 text-[11px] text-teal-800 font-semibold">
+                          Catatan leader: {row.leader_note}
+                        </div>
+                      )}
                       {row.approval_note && (
                         <div className="mt-2 bg-emerald-50 border border-emerald-100 rounded-xl px-2.5 py-2 text-[11px] text-emerald-800 font-semibold">
-                          Catatan persetujuan: {row.approval_note}
+                          Catatan Alsa: {row.approval_note}
                         </div>
                       )}
                       {row.rejection_note && (
@@ -759,9 +765,18 @@ export default function Overtime() {
                           Alasan ditolak: {row.rejection_note}
                         </div>
                       )}
-                      {row.reviewed_by_name && (
-                        <div className="mt-2 text-[10.5px] text-slate-400 font-medium">
-                          Review: {formatName(row.reviewed_by_name)}
+                      {(row.leader_name || row.reviewed_by_name) && (
+                        <div className="mt-2 flex flex-col gap-0.5 text-[10.5px] text-slate-400 font-medium">
+                          {row.leader_name && (
+                            <span>
+                              {row.status === 'ditolak' && !row.reviewed_by_name ? 'Ditolak leader' : 'ACC leader'}: {formatName(row.leader_name)}
+                            </span>
+                          )}
+                          {row.reviewed_by_name && (
+                            <span>
+                              {row.status === 'ditolak' ? 'Ditolak Alsa' : 'ACC Alsa'}: {formatName(row.reviewed_by_name)}
+                            </span>
+                          )}
                         </div>
                       )}
 
@@ -858,7 +873,7 @@ export default function Overtime() {
             </div>
 
             <form onSubmit={handleSubmit} className="p-4 overflow-y-auto hide-scrollbar flex flex-col gap-4">
-              {editing?.status === 'disetujui' && (
+              {(editing?.status === 'disetujui' || editing?.status === 'disetujui_leader') && (
                 <div className="bg-amber-50 border border-amber-200 rounded-[14px] p-3 text-[11.5px] text-amber-800 font-semibold">
                   Mengedit lembur yang sudah disetujui akan mengembalikan status ke <strong>Pengajuan</strong> dan membutuhkan ACC leader ulang.
                 </div>

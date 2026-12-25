@@ -13,8 +13,11 @@ import { toWibDateKey, formatWibSqlDateTime } from '../../utils/wib.js';
  *    work_time_flag='overtime_pending'.
  * 3. Karyawan Close Lembur → end_at=NOW(), status 'pengajuan'
  *    (muncul di Persetujuan leader + Alsa).
- * 4. Leader/Alsa ACC → 'disetujui' (pending→overtime KPI).
- *    Tolak → 'ditolak' (→outside_hours = sukarela).
+ * 4. ACC 2 tahap: Leader ACC → 'disetujui_leader' (kolom leader_*, KPI tetap
+ *    pending) → Alsa ACC → 'disetujui' (kolom reviewed_*, pending→overtime KPI).
+ *    Alsa boleh ACC/Tolak langsung dari 'pengajuan' maupun 'disetujui_leader'.
+ *    Tolak → 'ditolak' (→outside_hours = sukarela); leader tolak = leader_*,
+ *    Alsa tolak = reviewed_*. Payroll hanya menghitung 'disetujui'.
  * 5. Setelah close: boleh edit jam/alasan (seperti dulu). Edit setelah ACC
  *    → status kembali 'pengajuan' (ACC ulang). Hapus/batal → 'dibatalkan'.
  * 6. Lupa close & ganti hari: sesi tetap 'berlangsung' → AlertOvertime merah
@@ -22,7 +25,8 @@ import { toWibDateKey, formatWibSqlDateTime } from '../../utils/wib.js';
  * =============================================================================
  */
 
-const CLOSED_ACTIVE = ['pengajuan', 'disetujui'];
+const CLOSED_ACTIVE = ['pengajuan', 'disetujui_leader', 'disetujui'];
+const ALL_STATUS = ['berlangsung', 'pengajuan', 'disetujui_leader', 'disetujui', 'ditolak', 'dibatalkan'];
 
 const toDateOnly = (v) => toWibDateKey(v);
 
@@ -193,10 +197,10 @@ export const findCoveringOvertime = async (employeeId, atDateTime = new Date()) 
   const [rows] = await myWaschenPool.query(
     `SELECT id, status FROM tr_overtime
      WHERE employee_id = ?
-       AND status IN ('pengajuan', 'disetujui')
+       AND status IN ('pengajuan', 'disetujui_leader', 'disetujui')
        AND start_at IS NOT NULL AND end_at IS NOT NULL
        AND ? BETWEEN start_at AND end_at
-     ORDER BY FIELD(status, 'disetujui', 'pengajuan'), id DESC
+     ORDER BY FIELD(status, 'disetujui', 'disetujui_leader', 'pengajuan'), id DESC
      LIMIT 1`,
     [employeeId, atSql]
   );
@@ -364,20 +368,20 @@ export const getMyList = async (req, res) => {
     }
 
     if (scope === 'pengajuan') {
-      cond.push(`status IN ('berlangsung','pengajuan','disetujui')`);
+      cond.push(`status IN ('berlangsung','pengajuan','disetujui_leader','disetujui')`);
     } else if (scope === 'riwayat') {
-      if (status && ['berlangsung', 'pengajuan', 'disetujui', 'ditolak', 'dibatalkan'].includes(status)) {
+      if (status && ALL_STATUS.includes(status)) {
         cond.push('status = ?');
         params.push(status);
       }
-    } else if (status && ['berlangsung', 'pengajuan', 'disetujui', 'ditolak', 'dibatalkan'].includes(status)) {
+    } else if (status && ALL_STATUS.includes(status)) {
       cond.push('status = ?');
       params.push(status);
     }
 
     const [rows] = await myWaschenPool.query(
       `SELECT * FROM tr_overtime WHERE ${cond.join(' AND ')}
-       ORDER BY FIELD(status,'berlangsung','pengajuan','disetujui','ditolak','dibatalkan'),
+       ORDER BY FIELD(status,'berlangsung','pengajuan','disetujui_leader','disetujui','ditolak','dibatalkan'),
                 overtime_date DESC, start_at DESC, id DESC
        LIMIT 500`,
       params
@@ -411,11 +415,14 @@ export const getApprovals = async (req, res) => {
     const cond = ['outlet_id = ?', 'employee_id <> ?'];
     const params = [role.outlet_id, employeeId];
 
-    if (statusFilter !== 'semua') {
+    if (statusFilter === 'disetujui') {
+      // Tab Disetujui leader = sudah ACC leader (menunggu Alsa) + sudah final
+      cond.push(`status IN ('disetujui_leader','disetujui')`);
+    } else if (statusFilter !== 'semua') {
       cond.push('status = ?');
       params.push(statusFilter);
     } else {
-      cond.push(`status IN ('pengajuan','disetujui','ditolak')`);
+      cond.push(`status IN ('pengajuan','disetujui_leader','disetujui','ditolak')`);
     }
 
     const month = parseInt(req.query.month || '0', 10);
@@ -431,7 +438,7 @@ export const getApprovals = async (req, res) => {
 
     const [rows] = await myWaschenPool.query(
       `SELECT * FROM tr_overtime WHERE ${cond.join(' AND ')}
-       ORDER BY FIELD(status,'pengajuan','disetujui','ditolak'), overtime_date DESC, start_at DESC
+       ORDER BY FIELD(status,'pengajuan','disetujui_leader','disetujui','ditolak'), overtime_date DESC, start_at DESC
        LIMIT 500`,
       params
     );
@@ -509,7 +516,7 @@ export const updateOvertime = async (req, res) => {
       });
     }
 
-    const wasApproved = existing.status === 'disetujui';
+    const wasApproved = existing.status === 'disetujui' || existing.status === 'disetujui_leader';
     const nextStatus = wasApproved || existing.status === 'pengajuan' ? 'pengajuan' : existing.status;
     const resetToPengajuan = wasApproved;
 
@@ -520,6 +527,7 @@ export const updateOvertime = async (req, res) => {
          start_at = ?, end_at = ?, reason = ?, work_note = ?,
          status = ?, approval_note = NULL, rejection_note = NULL,
          reviewed_by = NULL, reviewed_by_name = NULL, reviewed_at = NULL,
+         leader_employee_id = NULL, leader_name = NULL, leader_note = NULL, leader_reviewed_at = NULL,
          updated_at = NOW()
        WHERE id = ?`,
       [overtime_date, start_time, end_time, startAt, endAt, reason, workNote, nextStatus, id]
@@ -632,17 +640,17 @@ export const approveOvertime = async (req, res) => {
     await conn.beginTransaction();
     await conn.query(
       `UPDATE tr_overtime SET
-         status = 'disetujui',
-         approval_note = ?,
+         status = 'disetujui_leader',
          rejection_note = NULL,
-         reviewed_by = ?,
-         reviewed_by_name = ?,
-         reviewed_at = NOW(),
+         leader_employee_id = ?,
+         leader_name = ?,
+         leader_note = ?,
+         leader_reviewed_at = NOW(),
          updated_at = NOW()
        WHERE id = ?`,
-      [approval_note, reviewerId, reviewer.employee_name || null, id]
+      [reviewerId, reviewer.employee_name || null, approval_note, id]
     );
-    await reconcileProgressFlags(conn, id, 'approve');
+    // KPI tetap overtime_pending sampai ACC final Alsa
     await conn.commit();
 
     emitDataChange({
@@ -651,7 +659,7 @@ export const approveOvertime = async (req, res) => {
       employeeId: row.employee_id,
       action: 'approve'
     });
-    return res.json({ success: true, message: 'Lembur disetujui' });
+    return res.json({ success: true, message: 'Lembur disetujui leader — menunggu ACC Alsa' });
   } catch (error) {
     try { await conn.rollback(); } catch (_) { /* ignore */ }
     console.error('approveOvertime:', error);
@@ -693,9 +701,9 @@ export const rejectOvertime = async (req, res) => {
          status = 'ditolak',
          rejection_note = ?,
          approval_note = NULL,
-         reviewed_by = ?,
-         reviewed_by_name = ?,
-         reviewed_at = NOW(),
+         leader_employee_id = ?,
+         leader_name = ?,
+         leader_reviewed_at = NOW(),
          updated_at = NOW()
        WHERE id = ?`,
       [rejection_note, reviewerId, reviewer.employee_name || null, id]
